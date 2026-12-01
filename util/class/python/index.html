@@ -1,0 +1,1101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Virtual Classroom — Visual Novel Lecture Engine</title>
+<style>
+  :root {
+    --bg-dark: #0e1118;
+    --panel-bg: rgba(21, 26, 38, 0.96);
+    --panel-alt: #21283a;
+    --border-light: #93a8ce;
+    --border-mid: #4e5f80;
+    --border-dark: #080a0f;
+    --accent-gold: #f6c445;
+    --accent-blue: #60a5fa;
+    --accent-green: #4ade80;
+    --accent-red: #f87171;
+    --text-main: #f8fafc;
+    --text-muted: #cbd5e1;
+    --ui-font: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    --mono-font: ui-monospace, 'Cascadia Code', 'Consolas', monospace;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: var(--bg-dark);
+    color: var(--text-main);
+    font-family: var(--ui-font);
+    font-size: 16px;
+    line-height: 1.5;
+    overflow: hidden;
+  }
+
+  /* Retro-Modern Panel & Button Primitives */
+  .vn-box {
+    background: var(--panel-bg);
+    border: 2px solid var(--border-light);
+    box-shadow: inset 0 0 0 2px var(--border-dark), 0 12px 32px rgba(0, 0, 0, 0.75);
+    border-radius: 10px;
+  }
+
+  .vn-btn {
+    background: var(--panel-alt);
+    color: var(--text-main);
+    border: 2px solid var(--border-mid);
+    box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.4);
+    padding: 10px 16px;
+    font-family: var(--ui-font);
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    border-radius: 7px;
+    transition: transform 0.06s, background 0.12s, border-color 0.12s;
+  }
+
+  .vn-btn:hover:not(:disabled) {
+    background: #2f3952;
+    border-color: var(--accent-gold);
+    color: #ffffff;
+  }
+
+  .vn-btn:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  .vn-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .vn-btn.primary {
+    background: #1e4976;
+    border-color: var(--accent-blue);
+  }
+
+  .vn-btn.primary:hover:not(:disabled) {
+    background: #285f99;
+  }
+
+  .vn-btn.success {
+    background: #1a5235;
+    border-color: var(--accent-green);
+  }
+
+  /* Main Full-Screen Classroom Stage */
+  #classroom-app {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 14px 18px 18px;
+    background: linear-gradient(180deg, #1b2838 0%, #2c3e50 56%, #141923 100%);
+    transition: background 0.4s ease;
+  }
+
+  /* Top Bar: Course Selector, Room Info & Participation Score */
+  .top-hud {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 16px;
+    z-index: 10;
+    flex-wrap: wrap;
+  }
+
+  .course-title-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .course-badge {
+    background: #10141f;
+    border: 1px solid var(--accent-gold);
+    color: var(--accent-gold);
+    font-weight: 800;
+    font-size: 13px;
+    padding: 3px 9px;
+    border-radius: 5px;
+    letter-spacing: 0.5px;
+  }
+
+  #hud-lecture-title {
+    font-size: 18px;
+    font-weight: 800;
+    color: #ffffff;
+  }
+
+  .top-controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .stat-pill {
+    background: #252e42;
+    border: 1px solid var(--border-mid);
+    padding: 4px 11px;
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--accent-green);
+  }
+
+  /* Center Visual Stage: Chalkboard + Pixel Lecturer */
+  .stage-area {
+    flex: 1;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    overflow: hidden;
+    padding-top: 10px;
+  }
+
+  .chalkboard {
+    position: absolute;
+    top: 8px;
+    width: min(760px, 92vw);
+    background: #1c3d2a;
+    border: 7px solid #6e4726;
+    border-radius: 8px;
+    padding: 14px 22px;
+    color: #eaf7ef;
+    font-family: var(--mono-font);
+    font-size: 16px;
+    line-height: 1.45;
+    text-align: center;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55), inset 0 0 24px rgba(0, 0, 0, 0.35);
+    white-space: pre-wrap;
+    z-index: 2;
+  }
+
+  .podium-desk {
+    width: 240px;
+    height: 22px;
+    background: linear-gradient(180deg, #7c5032 0%, #4e301c 100%);
+    border-top: 3px solid #a16b47;
+    border-radius: 4px 4px 0 0;
+    z-index: 4;
+    box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.45);
+  }
+
+  canvas#lecturerCanvas {
+    width: 148px;
+    height: 185px;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    z-index: 3;
+    margin-bottom: -6px;
+    filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.65));
+  }
+
+  /* Bottom Visual Novel Dialogue Box */
+  .dialogue-panel {
+    width: min(880px, 96vw);
+    margin: 0 auto;
+    padding: 18px 24px;
+    z-index: 10;
+  }
+
+  .speaker-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+  }
+
+  .speaker-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: #0f131d;
+    border: 1px solid var(--border-mid);
+    padding: 4px 14px;
+    border-radius: 6px;
+  }
+
+  #speaker-name {
+    font-size: 19px;
+    font-weight: 800;
+    color: var(--accent-gold);
+  }
+
+  #speaker-role {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+
+  /* Lecturer Sentence Display */
+  #dialogue-text {
+    font-size: 19px;
+    line-height: 1.58;
+    min-height: 66px;
+    margin-bottom: 14px;
+    color: #ffffff;
+    white-space: pre-wrap;
+    cursor: pointer;
+  }
+
+  /* Option Box (Multiple Choice) */
+  #option-box {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    margin-bottom: 12px;
+  }
+
+  .option-btn {
+    text-align: left;
+    padding: 11px 16px;
+    font-size: 16px;
+    font-weight: 600;
+    background: #22293c;
+    border: 2px solid var(--border-mid);
+    color: var(--text-main);
+    border-radius: 7px;
+    cursor: pointer;
+    font-family: var(--ui-font);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    transition: background 0.12s, border-color 0.12s, transform 0.06s;
+  }
+
+  .option-btn:hover {
+    background: #2f3a54;
+    border-color: var(--accent-gold);
+    color: var(--accent-gold);
+  }
+
+  .option-key {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    background: #10141f;
+    border: 1px solid var(--border-mid);
+    border-radius: 4px;
+    font-family: var(--mono-font);
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--accent-gold);
+    flex-shrink: 0;
+  }
+
+  /* Textbox Input Row */
+  #textbox-row {
+    display: none;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+
+  #textbox-row.active {
+    display: flex;
+  }
+
+  .vn-textbox {
+    flex: 1;
+    background: #0b0e15;
+    border: 2px solid var(--border-mid);
+    color: #ffffff;
+    padding: 11px 14px;
+    font-family: var(--ui-font);
+    font-size: 16px;
+    border-radius: 7px;
+  }
+
+  .vn-textbox:focus {
+    outline: none;
+    border-color: var(--accent-gold);
+  }
+
+  /* Footer Controls & Keyboard Hint */
+  .dialogue-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .shortcut-hint {
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+
+  .footer-buttons {
+    display: flex;
+    gap: 10px;
+    margin-left: auto;
+  }
+
+  /* Toast Banner */
+  #toast {
+    position: absolute;
+    top: 74px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 40;
+    padding: 8px 18px;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--accent-gold);
+    display: none;
+    text-align: center;
+  }
+
+  @media (max-width: 640px) {
+    .chalkboard {
+      font-size: 14px;
+      padding: 10px 14px;
+    }
+    canvas#lecturerCanvas {
+      width: 116px;
+      height: 145px;
+    }
+    #dialogue-text {
+      font-size: 17px;
+      min-height: 58px;
+    }
+    .dialogue-panel {
+      padding: 14px 16px;
+    }
+  }
+</style>
+</head>
+<body>
+<div id="classroom-app">
+  <!-- Toast Notification -->
+  <div id="toast" class="vn-box"></div>
+
+  <!-- Top Classroom Header -->
+  <header class="top-hud vn-box">
+    <div class="course-title-group">
+      <span class="course-badge" id="hud-course-code">CS-101</span>
+      <span id="hud-lecture-title">Foundations of Computing</span>
+    </div>
+    <div class="top-controls">
+      <span class="stat-pill" id="hud-score">Score: 0 pts</span>
+      <button class="vn-btn" id="btn-restart" title="Clear Saved Progress & Restart Class">Restart Class</button>
+    </div>
+  </header>
+
+  <!-- Visual Stage: Chalkboard + Pixel Art Lecturer -->
+  <main class="stage-area">
+    <div class="chalkboard" id="chalkboard-text">WELCOME TO CLASS</div>
+    <canvas id="lecturerCanvas" width="32" height="40"></canvas>
+    <div class="podium-desk"></div>
+  </main>
+
+  <!-- Visual Novel Dialogue, Option Box & Textbox -->
+  <section class="dialogue-panel vn-box">
+    <div class="speaker-row">
+      <div class="speaker-tag">
+        <span id="speaker-name">Prof. Aris</span>
+        <span id="speaker-role">— Lecturer</span>
+      </div>
+    </div>
+
+    <!-- Lecturer Sentence -->
+    <div id="dialogue-text" title="Click or press Space/Enter to advance"></div>
+
+    <!-- Option Box (Branching Choices) -->
+    <div id="option-box"></div>
+
+    <!-- Textbox (Free Text Input) -->
+    <div id="textbox-row">
+      <input type="text" id="vn-input" class="vn-textbox" maxlength="60" placeholder="Type your answer...">
+      <button class="vn-btn primary" id="btn-submit-input">Submit Answer</button>
+    </div>
+
+    <div class="dialogue-footer">
+      <span class="shortcut-hint" id="shortcut-hint">Press [Space] or [Enter] to continue</span>
+      <div class="footer-buttons">
+        <button class="vn-btn primary" id="btn-next">Next ▶</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+// ============================================================================
+// EDITABLE VIRTUAL CLASSROOM SCRIPT: `LECTURE_SCRIPT`
+// ============================================================================
+// How to customize this single-course virtual class:
+// 1. Edit `code`, `title`, `room`, `lecturer`, and `initialBoard` below.
+// 2. Write `steps` using 4 simple step types:
+//    - { say: "Lecturer sentence..." }
+//    - { ask: "Question?", options: [ { text: "Choice A", reply: "...", score: 10, goto: "label_name" } ] }
+//    - { input: "Prompt?", saveAs: "varName", placeholder: "...", reply: "You wrote {varName}!", score: 10 }
+//    - { label: "label_name", say: "Jumped here!" }  (Optional jump target!)
+// 3. Optional fields on any step:
+//    - `board`: Updates the text written on the classroom chalkboard!
+//    - `mood`:  "neutral" | "happy" | "thinking" | "strict" (changes lecturer expression!)
+//    - `speaker`: Temporarily override who is speaking (e.g., a classmate or TA).
+//    - `ifVar`: `{ name: "varName", equals: "secret", goto: "bonus_scene" }` for conditional branching!
+// ============================================================================
+
+const LECTURE_SCRIPT = {
+  code: 'CS-101',
+  title: 'Intro to Python',
+  room: 'Lecture Hall B-202',
+  lecturer: {
+    name: 'Prof. Aris',
+    role: 'Faculty of Informatics',
+    shirtColor: '#4f46e5',
+    hairColor: '#ffffff'
+  },
+  themeBackground: 'linear-gradient(180deg, #1b2838 0%, #2c3e50 56%, #141923 100%)',
+  initialBoard: 'PYTHON!\nIntroduction',
+
+  // Default variables available inside `{variable_name}` placeholders
+  initialVars: {
+    student_name: 'Student',
+    semester_goal: 'Pass all exams'
+  },
+
+  steps: [
+    {
+      mood: 'neutral',
+      say:'....~'
+    },
+    {
+      say:'Umm... Hey! Hello there!'
+    },
+    {
+      mood: 'happy',
+      say: "You're literally the first one to arrive in this class. Good job, kid!"
+    },
+    {
+      mood: 'neutral',
+      say:"The class doesn't start for another half an hour, so feel free to do whatever you want..."
+    },
+    {
+      say:'....~'
+    },
+        {
+      say:'.....~'
+    },
+    {
+      say:'......~'
+    },
+    {
+      mood:'strict',
+      say:"Alright, I'm super bored right now. So, I'm going to give you a pop quiz, especially for you. You'd better answer correctly... or else!"
+    },
+    {
+      ask:"Did you know that every programmer uses different types of programming languages?",
+
+      options: [
+        {
+          text: "Well, I've heard of plenty of programming languages out there. So... maybe yes? I don't really know why there are so many different programming languages in the first place, though.",
+          reply: 'Astute observation..',
+          score: 15
+        }]
+    },
+    {
+      mood: 'neutral',
+      say: 'In short, each programming language has its own characteristics, purposes, advantages, and weaknesses. Then, programmers usually choose a programming language based on their specific needs.'
+    },
+    {
+      ask: 'For example, they start by asking themselves what kind of problem they want to solve. Based on the answer, they can then choose the most suitable programming language.',
+      options: [
+        {
+          text: "Then, what is Python good for?",
+          reply: "Well, that's quite a long story...",
+          score: 15
+        }]
+    },
+    {
+      say:"Let's start with Pascal."
+    },
+    {
+      say:"Back when I was a high school student, my teacher used to teach us introductory programming using Pascal, not Python."
+    },
+    {
+      say:"Which is a bit strange, because when I look back at the history, Python already existed at the time."
+    },
+    {
+      say:"Even now, I still wonder why my teacher didn't teach us Python instead."
+    },
+    {
+      say:"Oh? Ohnonono... The time has come..."
+    },
+
+
+
+
+    {
+      mood: 'happy',
+      say: 'Good morning, everyone! Welcome to CS-101: Introduction to Algorithmic Thinking.'
+    },
+    {
+      mood: 'neutral',
+      input: 'Before we begin today’s lesson, let’s take attendance. What is your name?',
+      saveAs: 'student_name',
+      placeholder: 'Enter your name...',
+      score: 5,
+      reply: 'Welcome to class, {student_name}! Glad you made it to Lecture Hall B-202 on time.'
+    },
+    {
+      board: 'TOPIC 1: WHAT IS AN ALGORITHM?\nInput  --->  [ Clear Steps ]  --->  Output',
+      mood: 'strict',
+      say: 'An algorithm is simply a finite sequence of clear instructions used to solve a problem.'
+    },
+    {
+      mood: 'thinking',
+      ask: 'Suppose you wake up in your dorm at 5:00 AM and need to reach Room B-202 by 7:00 AM. Which approach is most algorithmic?',
+      options: [
+        {
+          text: 'Check my ID card for the department, read the campus directory, and walk directly to Room B-202.',
+          reply: 'Spot on, {student_name}! Gathering inputs and following deterministic steps always beats guessing.',
+          score: 15
+        },
+        {
+          text: 'Run into random campus buildings until I accidentally find the right classroom.',
+          reply: 'That is brute-force guessing! It works eventually, {student_name}, but wastes valuable time and energy.',
+          score: 5
+        },
+        {
+          text: 'Go back to sleep and hope the lecture comes to my dorm room.',
+          reply: 'Haha! Sadly, lectures do not support remote teleportation yet, {student_name}.',
+          score: 0
+        }
+      ]
+    },
+    {
+      board: 'CLASS EXERCISE: PERSONAL GOAL\nWrite 1 skill you want to master this term.',
+      mood: 'happy',
+      input: 'For our semester log, type one programming topic or personal goal you want to master:',
+      saveAs: 'semester_goal',
+      placeholder: 'e.g., Web development, Data structures, Python...',
+      score: 10,
+      reply: '"{semester_goal}" — a fantastic objective! Keep practicing step by step every single day.'
+    },
+    {
+      mood: 'happy',
+      board: 'CLASS DISMISSED!\nNext Session: Variables & Conditionals',
+      say: 'That wraps up our orientation lecture, {student_name}. Keep "{semester_goal}" in mind, and see you next class!'
+    }
+  ]
+};
+
+// ============================================================================
+// VIRTUAL CLASSROOM VISUAL NOVEL ENGINE (Autosaves every change to localStorage)
+// ============================================================================
+(() => {
+  'use strict';
+
+  const STORAGE_KEY = 'virtual_classroom_autosave_v1';
+
+  let stepIndex = 0;
+  let score = 0;
+  let vars = { ...(LECTURE_SCRIPT.initialVars || {}) };
+  let currentBoard = LECTURE_SCRIPT.initialBoard || LECTURE_SCRIPT.title;
+  let currentMood = 'neutral';
+  let currentSpeaker = LECTURE_SCRIPT.lecturer.name;
+  let currentRole = `— ${LECTURE_SCRIPT.lecturer.role}`;
+  let activeReplyText = null;
+  let pendingGoto = null;
+  let isCompleted = false;
+
+  let waitingForChoice = false;
+  let waitingForInput = false;
+  let typingTimer = null;
+  let fullSentence = '';
+  let isTyping = false;
+
+  // DOM Elements
+  const appEl = document.getElementById('classroom-app');
+  const courseCodeEl = document.getElementById('hud-course-code');
+  const lectureTitleEl = document.getElementById('hud-lecture-title');
+  const scoreEl = document.getElementById('hud-score');
+  const chalkboardEl = document.getElementById('chalkboard-text');
+  const speakerNameEl = document.getElementById('speaker-name');
+  const speakerRoleEl = document.getElementById('speaker-role');
+  const dialogueTextEl = document.getElementById('dialogue-text');
+  const optionBoxEl = document.getElementById('option-box');
+  const textboxRowEl = document.getElementById('textbox-row');
+  const vnInputEl = document.getElementById('vn-input');
+  const submitInputBtn = document.getElementById('btn-submit-input');
+  const nextBtn = document.getElementById('btn-next');
+  const shortcutHintEl = document.getElementById('shortcut-hint');
+  const toastEl = document.getElementById('toast');
+
+  function saveProgress() {
+    try {
+      const payload = {
+        stepIndex,
+        score,
+        vars,
+        currentBoard,
+        currentMood,
+        currentSpeaker,
+        currentRole,
+        activeReplyText,
+        pendingGoto,
+        isCompleted
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    } catch (e) {
+      // Ignore storage quota or private browsing errors
+    }
+  }
+
+  function loadSavedProgress() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return false;
+      const saved = JSON.parse(raw);
+      if (!saved || typeof saved.stepIndex !== 'number') return false;
+
+      stepIndex = Math.max(0, Math.min(saved.stepIndex, LECTURE_SCRIPT.steps.length));
+      score = typeof saved.score === 'number' ? saved.score : 0;
+      vars = { ...(LECTURE_SCRIPT.initialVars || {}), ...(saved.vars || {}) };
+      currentBoard = saved.currentBoard || LECTURE_SCRIPT.initialBoard || LECTURE_SCRIPT.title;
+      currentMood = saved.currentMood || 'neutral';
+      currentSpeaker = saved.currentSpeaker || LECTURE_SCRIPT.lecturer.name;
+      currentRole = saved.currentRole !== undefined ? saved.currentRole : `— ${LECTURE_SCRIPT.lecturer.role}`;
+      activeReplyText = saved.activeReplyText || null;
+      pendingGoto = saved.pendingGoto || null;
+      isCompleted = Boolean(saved.isCompleted);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function clearSavedProgress() {
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch (e) {
+      // Ignore storage errors
+    }
+  }
+
+  document.getElementById('btn-restart').addEventListener('click', () => {
+    clearSavedProgress();
+    resetAndStartClass();
+    showToast('Saved progress cleared. Class restarted!');
+  });
+
+  let toastTimeout = null;
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.style.display = 'block';
+    clearTimeout(toastTimeout);
+    toastTimeout = setTimeout(() => {
+      toastEl.style.display = 'none';
+    }, 2400);
+  }
+
+  // Replace `{varName}` tokens in text using current session variables
+  function interpolate(text) {
+    if (!text) return '';
+    return String(text).replace(/\{([a-zA-Z0-9_]+)\}/g, (_, key) => {
+      return vars[key] !== undefined ? vars[key] : `{${key}}`;
+    });
+  }
+
+  // Render Pixel Art Lecturer Portrait with Moods
+  function drawLecturerPortrait(mood = 'neutral') {
+    const canvas = document.getElementById('lecturerCanvas');
+    const ctx = canvas.getContext('2d');
+    const lec = LECTURE_SCRIPT.lecturer || {};
+    const shirt = lec.shirtColor || '#4f46e5';
+    const hair = lec.hairColor || '#1e293b';
+
+    ctx.clearRect(0, 0, 32, 40);
+    const px = (x, y, w, h, c) => {
+      ctx.fillStyle = c;
+      ctx.fillRect(x, y, w, h);
+    };
+
+    // Hair & Head
+    px(8, 3, 16, 7, hair);
+    px(7, 6, 2, 6, hair);
+    px(23, 6, 2, 6, hair);
+    px(9, 8, 14, 11, '#f5cba7');
+
+    // Eyes & Brow based on mood ('neutral' | 'happy' | 'thinking' | 'strict')
+    if (mood === 'strict') {
+      px(10, 10, 4, 1, '#0f172a');
+      px(18, 10, 4, 1, '#0f172a');
+      px(11, 11, 2, 2, '#0f172a');
+      px(19, 11, 2, 2, '#0f172a');
+    } else if (mood === 'thinking') {
+      px(11, 10, 2, 2, '#0f172a');
+      px(19, 11, 2, 2, '#0f172a');
+    } else {
+      px(11, 11, 2, 2, '#0f172a');
+      px(19, 11, 2, 2, '#0f172a');
+    }
+
+    // Mouth expression
+    if (mood === 'happy') {
+      px(13, 15, 6, 2, '#991b1b');
+      px(14, 16, 4, 1, '#fecaca');
+    } else if (mood === 'thinking') {
+      px(15, 15, 3, 1, '#7c2d12');
+    } else {
+      px(14, 15, 4, 1, '#7c2d12');
+    }
+
+    // Neck & Blazer/Shirt
+    px(14, 19, 4, 2, '#e0ac84');
+    px(6, 21, 20, 17, shirt);
+    // White Collar & Tie
+    px(13, 21, 6, 6, '#f8fafc');
+    px(15, 22, 2, 8, '#f6c445');
+    // Arms
+    px(4, 22, 2, 14, shirt);
+    px(26, 22, 2, 14, shirt);
+  }
+
+  function updateScore(delta) {
+    if (!delta) return;
+    score += delta;
+    scoreEl.textContent = `Score: ${score} pts`;
+    saveProgress();
+    if (delta > 0) showToast(`+${delta} Participation Points!`);
+  }
+
+  function typeSentence(rawText, onComplete, instant = false) {
+    clearInterval(typingTimer);
+    fullSentence = interpolate(rawText);
+
+    if (instant) {
+      isTyping = false;
+      dialogueTextEl.textContent = fullSentence;
+      if (onComplete) onComplete();
+      return;
+    }
+
+    dialogueTextEl.textContent = '';
+    isTyping = true;
+    let i = 0;
+
+    typingTimer = setInterval(() => {
+      i += 1;
+      dialogueTextEl.textContent = fullSentence.slice(0, i);
+      if (i >= fullSentence.length) {
+        finishTyping(onComplete);
+      }
+    }, 16);
+
+    dialogueTextEl._onComplete = onComplete;
+  }
+
+  function finishTyping(onComplete) {
+    clearInterval(typingTimer);
+    isTyping = false;
+    dialogueTextEl.textContent = fullSentence;
+    const cb = onComplete || dialogueTextEl._onComplete;
+    dialogueTextEl._onComplete = null;
+    if (cb) cb();
+  }
+
+  function jumpToLabel(labelName) {
+    const idx = LECTURE_SCRIPT.steps.findIndex((s) => s.label === labelName);
+    if (idx !== -1) {
+      stepIndex = idx;
+    } else {
+      stepIndex += 1;
+    }
+    activeReplyText = null;
+    pendingGoto = null;
+    saveProgress();
+    renderStep(false);
+  }
+
+  function applyHeaderState() {
+    courseCodeEl.textContent = LECTURE_SCRIPT.code || 'CLASS';
+    lectureTitleEl.textContent = `${LECTURE_SCRIPT.title} (${LECTURE_SCRIPT.room || 'Classroom'})`;
+    scoreEl.textContent = `Score: ${score} pts`;
+    chalkboardEl.textContent = interpolate(currentBoard);
+    speakerNameEl.textContent = currentSpeaker;
+    speakerRoleEl.textContent = currentRole;
+    drawLecturerPortrait(currentMood);
+    if (LECTURE_SCRIPT.themeBackground) {
+      appEl.style.background = LECTURE_SCRIPT.themeBackground;
+    }
+  }
+
+  function resetAndStartClass() {
+    stepIndex = 0;
+    score = 0;
+    vars = { ...(LECTURE_SCRIPT.initialVars || {}) };
+    currentBoard = LECTURE_SCRIPT.initialBoard || LECTURE_SCRIPT.title;
+    currentMood = 'neutral';
+    currentSpeaker = LECTURE_SCRIPT.lecturer.name;
+    currentRole = `— ${LECTURE_SCRIPT.lecturer.role}`;
+    activeReplyText = null;
+    pendingGoto = null;
+    isCompleted = false;
+
+    applyHeaderState();
+    saveProgress();
+    renderStep(false);
+  }
+
+  function renderStep(restoredFromSave = false) {
+    clearInterval(typingTimer);
+    waitingForChoice = false;
+    waitingForInput = false;
+    optionBoxEl.innerHTML = '';
+    textboxRowEl.classList.remove('active');
+    nextBtn.style.display = 'inline-block';
+    nextBtn.disabled = false;
+
+    const total = LECTURE_SCRIPT.steps.length;
+
+    // End of lecture check
+    if (isCompleted || stepIndex >= total) {
+      isCompleted = true;
+      currentMood = 'happy';
+      currentSpeaker = LECTURE_SCRIPT.lecturer.name;
+      currentRole = `— ${LECTURE_SCRIPT.lecturer.role}`;
+      applyHeaderState();
+      saveProgress();
+
+      typeSentence(
+        `End of "${LECTURE_SCRIPT.title}". Final Participation Score: ${score} pts!`,
+        null,
+        restoredFromSave
+      );
+      nextBtn.textContent = 'Restart Class ↻';
+      shortcutHintEl.textContent = 'Press [Space] or click Restart Class to replay';
+      return;
+    }
+
+    // If the user previously submitted an option/textbox reply and reloaded before clicking Continue
+    if (activeReplyText) {
+      applyHeaderState();
+      nextBtn.style.display = 'inline-block';
+      nextBtn.textContent = 'Continue ▶';
+      shortcutHintEl.textContent = 'Press [Space] or [Enter] to continue';
+      typeSentence(activeReplyText, null, restoredFromSave);
+      return;
+    }
+
+    const step = LECTURE_SCRIPT.steps[stepIndex];
+
+    // Conditional branch check (`ifVar`)
+    if (step.ifVar) {
+      const actual = String(vars[step.ifVar.name] || '').toLowerCase();
+      const expected = String(step.ifVar.equals || '').toLowerCase();
+      if (actual === expected && step.ifVar.goto) {
+        jumpToLabel(step.ifVar.goto);
+        return;
+      }
+    }
+
+    // Update Chalkboard, Speaker & Mood
+    currentSpeaker = step.speaker || LECTURE_SCRIPT.lecturer.name;
+    currentRole = step.speaker ? '' : `— ${LECTURE_SCRIPT.lecturer.role}`;
+    if (step.board) currentBoard = step.board;
+    currentMood = step.mood || 'neutral';
+    applyHeaderState();
+    saveProgress();
+
+    // 1. Standard Lecturer Sentence (`say`)
+    if (step.say !== undefined) {
+      nextBtn.textContent = stepIndex === total - 1 ? 'Finish Class ✔' : 'Next ▶';
+      shortcutHintEl.textContent = 'Press [Space] or [Enter] to continue';
+      typeSentence(step.say, null, restoredFromSave);
+      return;
+    }
+
+    // 2. Branching Option Box (`ask` + `options`)
+    if (step.ask !== undefined && Array.isArray(step.options)) {
+      waitingForChoice = true;
+      nextBtn.style.display = 'none';
+      shortcutHintEl.textContent = 'Select an option below (or press keys 1–9)';
+
+      typeSentence(
+        step.ask,
+        () => {
+          optionBoxEl.innerHTML = '';
+          step.options.forEach((opt, idx) => {
+            const btn = document.createElement('button');
+            btn.className = 'option-btn';
+            btn.innerHTML = `<span class="option-key">${idx + 1}</span><span>${interpolate(opt.text)}</span>`;
+            btn.onclick = () => selectOption(step, opt);
+            optionBoxEl.appendChild(btn);
+          });
+        },
+        restoredFromSave
+      );
+      return;
+    }
+
+    // 3. Free Text Input Box (`input` + `saveAs`)
+    if (step.input !== undefined) {
+      waitingForInput = true;
+      nextBtn.style.display = 'none';
+      shortcutHintEl.textContent = 'Type your response in the textbox and press [Enter]';
+
+      typeSentence(
+        step.input,
+        () => {
+          textboxRowEl.classList.add('active');
+          vnInputEl.value = '';
+          vnInputEl.placeholder = step.placeholder || 'Type your answer...';
+          setTimeout(() => vnInputEl.focus(), 30);
+
+          const handleSubmit = () => {
+            const val = vnInputEl.value.trim();
+            if (!val) {
+              showToast('Please enter a response first!');
+              vnInputEl.focus();
+              return;
+            }
+            if (step.saveAs) vars[step.saveAs] = val;
+            if (step.score) updateScore(step.score);
+
+            waitingForInput = false;
+            textboxRowEl.classList.remove('active');
+
+            if (step.reply) {
+              activeReplyText = step.reply;
+              pendingGoto = step.goto || null;
+              saveProgress();
+              nextBtn.style.display = 'inline-block';
+              nextBtn.textContent = 'Continue ▶';
+              shortcutHintEl.textContent = 'Press [Space] or [Enter] to continue';
+              typeSentence(step.reply);
+            } else {
+              saveProgress();
+              advanceStep(step.goto);
+            }
+          };
+
+          submitInputBtn.onclick = handleSubmit;
+          vnInputEl.onkeydown = (e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              handleSubmit();
+            }
+          };
+        },
+        restoredFromSave
+      );
+    }
+  }
+
+  function selectOption(step, opt) {
+    waitingForChoice = false;
+    optionBoxEl.innerHTML = '';
+    if (opt.saveAs && opt.value !== undefined) vars[opt.saveAs] = opt.value;
+    if (opt.score) updateScore(opt.score);
+
+    const targetGoto = opt.goto || step.goto || null;
+
+    if (opt.reply) {
+      activeReplyText = opt.reply;
+      pendingGoto = targetGoto;
+      saveProgress();
+      nextBtn.style.display = 'inline-block';
+      nextBtn.textContent = 'Continue ▶';
+      shortcutHintEl.textContent = 'Press [Space] or [Enter] to continue';
+      typeSentence(opt.reply);
+    } else {
+      saveProgress();
+      advanceStep(targetGoto);
+    }
+  }
+
+  function advanceStep(overrideGoto = null) {
+    if (isTyping) {
+      finishTyping();
+      return;
+    }
+    if (waitingForChoice || waitingForInput) return;
+
+    if (isCompleted || stepIndex >= LECTURE_SCRIPT.steps.length) {
+      clearSavedProgress();
+      resetAndStartClass();
+      return;
+    }
+
+    const currentStep = LECTURE_SCRIPT.steps[stepIndex];
+    const targetGoto = overrideGoto || pendingGoto || currentStep.goto;
+    activeReplyText = null;
+    pendingGoto = null;
+
+    if (targetGoto) {
+      jumpToLabel(targetGoto);
+    } else {
+      stepIndex += 1;
+      if (stepIndex >= LECTURE_SCRIPT.steps.length) {
+        isCompleted = true;
+      }
+      saveProgress();
+      renderStep(false);
+    }
+  }
+
+  nextBtn.addEventListener('click', () => advanceStep());
+  dialogueTextEl.addEventListener('click', () => {
+    if (isTyping) finishTyping();
+    else if (!waitingForChoice && !waitingForInput) advanceStep();
+  });
+
+  // Keyboard shortcuts: Space/Enter to advance, 1-9 for options
+  window.addEventListener('keydown', (e) => {
+    if (document.activeElement === vnInputEl) return;
+
+    if (waitingForChoice && e.key >= '1' && e.key <= '9') {
+      const idx = Number(e.key) - 1;
+      const btns = optionBoxEl.querySelectorAll('.option-btn');
+      if (btns[idx]) {
+        e.preventDefault();
+        btns[idx].click();
+      }
+      return;
+    }
+
+    if (e.key === ' ' || e.key === 'Enter') {
+      if (!waitingForChoice && !waitingForInput) {
+        e.preventDefault();
+        advanceStep();
+      }
+    }
+  });
+
+  window.onload = function () {
+    const hasSave = loadSavedProgress();
+    if (hasSave) {
+      applyHeaderState();
+      renderStep(true);
+      if (stepIndex > 0 || score > 0 || activeReplyText) {
+        showToast('Resumed saved class progress.');
+      }
+    } else {
+      resetAndStartClass();
+    }
+  };
+})();
+</script>
+</body>
+</html>

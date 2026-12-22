@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moon &amp; Sun Sky Path</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: #222;
+    background: #fafafa;
+  }
+  body {
+    display: flex;
+    flex-direction: column;
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 8px 14px;
+    gap: 8px;
+  }
+  .topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    border-bottom: 1px solid #ddd;
+    padding-bottom: 6px;
+  }
+  h1 { font-size: 16px; margin: 0; white-space: nowrap; }
+  .header { font-size: 12px; color: #444; }
+  .main {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(280px, 1fr) minmax(320px, 1.15fr);
+    gap: 14px;
+    align-items: center;
+  }
+  .disc-wrap {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100%;
+    min-height: 0;
+    background: #fff;
+    border: 1px solid #e2e2e2;
+    border-radius: 6px;
+    padding: 6px;
+  }
+  #disc {
+    max-width: 100%;
+    max-height: calc(100vh - 64px);
+    aspect-ratio: 1 / 1;
+    width: auto;
+    height: auto;
+    display: block;
+  }
+  .side {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    height: 100%;
+    justify-content: space-between;
+    min-height: 0;
+  }
+  .card {
+    background: #fff;
+    border: 1px solid #e2e2e2;
+    border-radius: 6px;
+    padding: 8px 10px;
+  }
+  .info {
+    font-size: 12.5px;
+    line-height: 1.45;
+    margin: 0;
+  }
+  .info div + div { margin-top: 2px; }
+  .info a { color: #1f77b4; text-decoration: none; }
+  .info a:hover { text-decoration: underline; }
+  #alt {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 210px;
+  }
+  .controls {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+  .row label { font-size: 12px; font-weight: 600; }
+  #slider { flex: 1; min-width: 120px; margin: 0; }
+  #coords { flex: 1 1 170px; padding: 4px 6px; font-size: 13px; }
+  #date { padding: 4px 6px; font-size: 13px; }
+  button { padding: 4px 12px; font-size: 13px; cursor: pointer; }
+  .footer-line {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    min-height: 1.2em;
+  }
+  .hint { color: #666; }
+  #status { color: #b22222; font-weight: 500; }
+
+  @media (max-width: 720px) {
+    html, body { height: auto; }
+    .main { grid-template-columns: 1fr; }
+    #disc { max-height: 360px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <h1>Moon &amp; Sun Sky Path</h1>
+  <div id="header" class="header"></div>
+</div>
+
+<div class="main">
+  <div class="disc-wrap">
+    <canvas id="disc"></canvas>
+  </div>
+
+  <div class="side">
+    <div id="info" class="card info"></div>
+
+    <div class="card" style="padding: 6px;">
+      <canvas id="alt"></canvas>
+    </div>
+
+    <div class="card controls">
+      <div class="row">
+        <label for="slider">Time</label>
+        <input id="slider" type="range" min="0" max="0" value="0" step="1">
+      </div>
+
+      <div class="row">
+        <input id="coords" type="text" value="-6.297336, 106.984598"
+               placeholder="Lat, Lon">
+        <input id="date" type="date">
+        <button id="recalc">Recalculate</button>
+        <button id="now">Now</button>
+      </div>
+
+      <div class="footer-line">
+        <span class="hint">Paste a coordinate pair or URL. Press Enter or Recalculate to apply.</span>
+        <span id="status"></span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+// ------------------------------------------------------------ constants
+
+const DEFAULT_LAT = -6.297336;   // Bekasi, Indonesia
+const DEFAULT_LON = 106.984598;
+
+const SUN_RISE_SET_ALT = -0.833; // refraction-corrected sunrise/sunset altitude (degrees)
+const SAMPLE_MIN = 5;            // timeline sampling interval (minutes)
+const MS_MIN = 60000;
+const MS_DAY = 86400000;
+const DEG = Math.PI / 180;
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+const URL_COORD_RE = /@(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/;
+const NUMBER_RE = /[-+]?\d+(?:\.\d+)?/g;
+
+// ---------------------------------------------------------------- math helpers
+
+function mod(a, m) { return ((a % m) + m) % m; }
+function julianDay(ms) { return ms / MS_DAY + 2440587.5; }
+
+// ---------------------------------------------------------------- astronomy
+
+function moonEquatorial(ms) {
+  const jd = julianDay(ms);
+  const T = (jd - 2451545.0) / 36525.0;
+  const norm = (x) => mod(x, 360);
+
+  const Lp = norm(218.3164477 + 481267.88123421 * T);
+  const D  = norm(297.8501921 + 445267.1114034 * T);
+  const M  = norm(357.5291092 + 35999.0502909 * T);
+  const Mp = norm(134.9633964 + 477198.8675055 * T);
+  const F  = norm(93.2720950 + 483202.0175233 * T);
+
+  const lonTerms = [
+    [0, 0, 1, 0, 6288774], [2, 0, -1, 0, 1274027], [2, 0, 0, 0, 658314],
+    [0, 0, 2, 0, 213618], [0, 1, 0, 0, -185116], [0, 0, 0, 2, -114332],
+  ];
+  const latTerms = [
+    [0, 0, 0, 1, 5128122], [2, 0, 0, -1, 280602], [2, 0, 0, 1, 277693],
+  ];
+
+  let sumL = 0;
+  for (const [d, m, mp, f, c] of lonTerms) sumL += c * Math.sin(DEG * (d * D + m * M + mp * Mp + f * F));
+  const lamDeg = norm(Lp + sumL / 1e6);
+
+  let sumB = 0;
+  for (const [d, m, mp, f, c] of latTerms) sumB += c * Math.sin(DEG * (d * D + m * M + mp * Mp + f * F));
+  const betDeg = sumB / 1e6;
+
+  const eps = DEG * (23.439291 - 0.0130042 * T);
+  const lam = DEG * lamDeg;
+  const bet = DEG * betDeg;
+  const dec = Math.asin(Math.sin(bet) * Math.cos(eps) + Math.cos(bet) * Math.sin(eps) * Math.sin(lam));
+  const ra = mod(Math.atan2(Math.sin(lam) * Math.cos(eps) - Math.tan(bet) * Math.sin(eps), Math.cos(lam)), 2 * Math.PI);
+  const gmst = norm(280.46061837 + 360.98564736629 * (jd - 2451545.0));
+
+  return { dec, ra, gmst, lam, T };
+}
+
+// Sub-lunar geographic coordinates where Moon is directly overhead (alt = 90°, az = 0°).
+function moonSublunarPoint(ms) {
+  const { dec, ra, gmst } = moonEquatorial(ms);
+  const lat = dec / DEG;
+  const lon = mod((ra / DEG) - gmst + 180, 360) - 180;
+  return { lat, lon };
+}
+
+function moonAltAzIllum(latDeg, lonDeg, ms) {
+  const norm = (x) => mod(x, 360);
+  const { dec, ra, gmst, lam, T } = moonEquatorial(ms);
+
+  let ha = mod(DEG * norm(gmst + lonDeg) - ra, 2 * Math.PI);
+  if (ha > Math.PI) ha -= 2 * Math.PI;
+
+  const latR = DEG * latDeg;
+  const alt = Math.asin(Math.sin(latR) * Math.sin(dec) + Math.cos(latR) * Math.cos(dec) * Math.cos(ha));
+  const az = mod(Math.atan2(-Math.sin(ha), Math.tan(dec) * Math.cos(latR) - Math.sin(latR) * Math.cos(ha)), 2 * Math.PI);
+
+  const sunLon = DEG * norm(280.466 + 36000.770 * T + 1.915 * Math.sin(DEG * norm(357.529 + 35999.050 * T)));
+  const elong = mod(lam - sunLon, 2 * Math.PI);
+  const illum = (1 - Math.cos(elong)) / 2 * 100;
+
+  return {
+    alt: Math.round(alt / DEG * 100) / 100,
+    az: Math.round(mod(az, 2 * Math.PI) / DEG * 100) / 100,
+    illum: Math.round(illum * 10) / 10,
+  };
+}
+
+function sunAltAz(latDeg, lonDeg, ms) {
+  const jd = julianDay(ms);
+  const n = jd - 2451545.0;
+  const meanLong = DEG * mod(280.460 + 0.9856474 * n, 360);
+  const meanAnom = DEG * mod(357.528 + 0.9856003 * n, 360);
+  const eclLong = meanLong + DEG * (1.915 * Math.sin(meanAnom) + 0.020 * Math.sin(2 * meanAnom));
+  const obl = DEG * (23.439 - 0.0000004 * n);
+  const ra = Math.atan2(Math.cos(obl) * Math.sin(eclLong), Math.cos(eclLong));
+  const dec = Math.asin(Math.sin(obl) * Math.sin(eclLong));
+
+  const gmst = DEG * mod(280.46061837 + 360.98564736629 * n, 360);
+  const H = mod(gmst + DEG * lonDeg - ra + Math.PI, 2 * Math.PI) - Math.PI;
+  const latR = DEG * latDeg;
+  const alt = Math.asin(Math.sin(latR) * Math.sin(dec) + Math.cos(latR) * Math.cos(dec) * Math.cos(H));
+  const az = mod(Math.atan2(-Math.sin(H), Math.tan(dec) * Math.cos(latR) - Math.sin(latR) * Math.cos(H)), 2 * Math.PI);
+  return { alt: alt / DEG, az: mod(az, 2 * Math.PI) / DEG };
+}
+
+// ---------------------------------------------------------------- sun events
+
+function refineCrossing(latDeg, lonDeg, kind, lo, hi) {
+  for (let k = 0; k < 20; k++) {
+    const mid = lo + (hi - lo) / 2;
+    const below = sunAltAz(latDeg, lonDeg, mid).alt <= SUN_RISE_SET_ALT;
+    if (kind === "sunset") {
+      if (below) hi = mid; else lo = mid;
+    } else {
+      if (below) lo = mid; else hi = mid;
+    }
+  }
+  return lo + (hi - lo) / 2;
+}
+
+function findSunEvents(latDeg, lonDeg, y, mo, d, offH) {
+  const start = Date.UTC(y, mo - 1, d) - offH * 3600000;
+  const end = start + 3 * MS_DAY;
+
+  const samples = [];
+  for (let t = start; t <= end; t += SAMPLE_MIN * MS_MIN) {
+    samples.push([t, sunAltAz(latDeg, lonDeg, t).alt]);
+  }
+
+  const events = [];
+  for (let i = 0; i < samples.length - 1; i++) {
+    const [t0, a0] = samples[i];
+    const [t1, a1] = samples[i + 1];
+    if (a0 > SUN_RISE_SET_ALT && SUN_RISE_SET_ALT >= a1) {
+      events.push({ kind: "sunset", t: refineCrossing(latDeg, lonDeg, "sunset", t0, t1) });
+    } else if (a0 <= SUN_RISE_SET_ALT && SUN_RISE_SET_ALT < a1) {
+      events.push({ kind: "sunrise", t: refineCrossing(latDeg, lonDeg, "sunrise", t0, t1) });
+    }
+  }
+  return events;
+}
+
+function findWindow(latDeg, lonDeg, y, mo, d, offH) {
+  const events = findSunEvents(latDeg, lonDeg, y, mo, d, offH);
+
+  const sunsets = events.filter(e => e.kind === "sunset").map(e => e.t);
+  if (!sunsets.length) throw new Error("No sunset on that date here (polar day or night?)");
+  const sunset = sunsets[0];
+
+  const sunrises = events.filter(e => e.kind === "sunrise" && e.t > sunset).map(e => e.t);
+  if (!sunrises.length) throw new Error("No sunrise after that sunset here (polar day or night?)");
+  const sunrise = sunrises[0];
+
+  const nextSunsets = events.filter(e => e.kind === "sunset" && e.t > sunrise).map(e => e.t);
+  if (!nextSunsets.length) throw new Error("No second sunset in range here (polar day or night?)");
+  return { sunset, sunrise, sunsetNext: nextSunsets[0] };
+}
+
+function computeWindow(latDeg, lonDeg, y, mo, d) {
+  const offH = Math.round(lonDeg / 15);
+  const w = findWindow(latDeg, lonDeg, y, mo, d, offH);
+
+  const minutes = Math.floor((w.sunsetNext - w.sunset) / MS_MIN);
+  const times = [];
+  for (let i = 0; i <= minutes; i += SAMPLE_MIN) times.push(w.sunset + i * MS_MIN);
+  if (times[times.length - 1] !== w.sunsetNext) times.push(w.sunsetNext);
+
+  return {
+    offH,
+    sunset: w.sunset,
+    sunrise: w.sunrise,
+    sunsetNext: w.sunsetNext,
+    times,
+    moon: times.map(t => moonAltAzIllum(latDeg, lonDeg, t)),
+    sun: times.map(t => sunAltAz(latDeg, lonDeg, t)),
+  };
+}
+
+// ---------------------------------------------------------------- formatting
+
+const pad = (n) => String(n).padStart(2, "0");
+
+function localParts(ms, offH) {
+  const x = new Date(ms + offH * 3600000);
+  return {
+    y: x.getUTCFullYear(), mo: x.getUTCMonth(), d: x.getUTCDate(),
+    H: x.getUTCHours(), M: x.getUTCMinutes(),
+  };
+}
+function fmtHM(ms, offH) { const p = localParts(ms, offH); return `${pad(p.H)}:${pad(p.M)}`; }
+function fmtDMH(ms, offH) { const p = localParts(ms, offH); return `${pad(p.d)} ${MONTHS[p.mo]} ${fmtHM(ms, offH)}`; }
+function fmtFull(ms, offH) {
+  const p = localParts(ms, offH);
+  return `${pad(p.d)} ${MONTHS[p.mo]} ${p.y}, ${fmtHM(ms, offH)}`;
+}
+function tzLabel(offH) { return `UTC${offH < 0 ? "-" : "+"}${Math.abs(offH)}`; }
+
+// ---------------------------------------------------------------- input parsing
+
+function parseCoords(text) {
+  let lat, lon;
+  const m = URL_COORD_RE.exec(text);
+  if (m) {
+    lat = parseFloat(m[1]); lon = parseFloat(m[2]);
+  } else {
+    const nums = text.match(NUMBER_RE) || [];
+    if (nums.length !== 2) throw new Error("Paste coordinates as: -6.297336, 106.984598");
+    lat = parseFloat(nums[0]); lon = parseFloat(nums[1]);
+  }
+  if (!(lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180)) {
+    throw new Error("Latitude must be -90..90 and longitude -180..180");
+  }
+  return { lat, lon };
+}
+
+function parseDate(text) {
+  const mt = /^(\d{4})-(\d{2})-(\d{2})$/.exec((text || "").trim());
+  const bad = () => new Error("Date must look like 2026-12-22");
+  if (!mt) throw bad();
+  const y = +mt[1], mo = +mt[2], d = +mt[3];
+  const check = new Date(Date.UTC(y, mo - 1, d));
+  if (check.getUTCFullYear() !== y || check.getUTCMonth() !== mo - 1 || check.getUTCDate() !== d) throw bad();
+  return { y, mo, d };
+}
+
+// ---------------------------------------------------------------- drawing
+
+const DISC_SIZE = 600, ALT_W = 600, ALT_H = 200;
+const STATE = { win: null, lat: DEFAULT_LAT, lon: DEFAULT_LON, idx: 0, exactMs: null };
+let discCtx = null, altCtx = null;
+
+function currentMoment() {
+  const W = STATE.win;
+  if (STATE.exactMs !== null) {
+    const t = STATE.exactMs;
+    return {
+      t,
+      h: (t - W.sunset) / 3600000,
+      mo: moonAltAzIllum(STATE.lat, STATE.lon, t),
+      su: sunAltAz(STATE.lat, STATE.lon, t),
+    };
+  }
+  const i = STATE.idx;
+  return {
+    t: W.times[i],
+    h: W.hours[i],
+    mo: W.moon[i],
+    su: W.sun[i],
+  };
+}
+
+function setupCanvas(canvas, w, h) {
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return ctx;
+}
+
+function drawDisc() {
+  const ctx = discCtx, S = DISC_SIZE;
+  const cx = S / 2, cy = S / 2, R = S / 2 - 42;
+  const xy = (zd, azDeg) => {
+    const rr = zd / 90 * R, a = azDeg * DEG;
+    return [cx + rr * Math.sin(a), cy - rr * Math.cos(a)];
+  };
+  const W = STATE.win;
+  const cur = currentMoment();
+  ctx.clearRect(0, 0, S, S);
+
+  ctx.strokeStyle = "rgba(0,0,0,0.13)";
+  ctx.lineWidth = 1;
+  for (const z of [30, 60]) {
+    ctx.beginPath(); ctx.arc(cx, cy, z / 90 * R, 0, 2 * Math.PI); ctx.stroke();
+  }
+  for (let k = 0; k < 8; k++) {
+    const a = k * Math.PI / 4;
+    ctx.beginPath(); ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + R * Math.sin(a), cy - R * Math.cos(a)); ctx.stroke();
+  }
+
+  ctx.strokeStyle = "#000"; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, 2 * Math.PI); ctx.stroke();
+
+  ctx.fillStyle = "#000";
+  ctx.font = "bold 13px system-ui, sans-serif";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ["N", "NE", "E", "SE", "S", "SW", "W", "NW"].forEach((nm, k) => {
+    const a = k * Math.PI / 4;
+    ctx.fillText(nm, cx + (R + 20) * Math.sin(a), cy - (R + 20) * Math.cos(a));
+  });
+
+  const drawPath = (pts, color) => {
+    ctx.strokeStyle = color; ctx.lineWidth = 2.8; ctx.lineJoin = "round";
+    ctx.beginPath();
+    let pen = false;
+    for (const p of pts) {
+      if (p.alt >= 0) {
+        const [x, y] = xy(90 - p.alt, p.az);
+        if (pen) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+        pen = true;
+      } else {
+        pen = false;
+      }
+    }
+    ctx.stroke();
+  };
+  drawPath(W.moon, "#1f77b4");
+  drawPath(W.sun, "#ff7f0e");
+
+  const marker = (p, color) => {
+    const zd = Math.min(90 - p.alt, 90);
+    const [x, y] = xy(zd, p.az);
+    ctx.beginPath(); ctx.arc(x, y, 6.5, 0, 2 * Math.PI);
+    ctx.fillStyle = p.alt >= 0 ? color : "#fff"; ctx.fill();
+    ctx.strokeStyle = "#000"; ctx.lineWidth = 1.8; ctx.stroke();
+  };
+  marker(cur.mo, "#1f77b4");
+  marker(cur.su, "#ff7f0e");
+
+  ctx.textAlign = "left"; ctx.textBaseline = "middle";
+  ctx.font = "12px system-ui, sans-serif";
+  [["Moon path", "#1f77b4", 18], ["Sun path", "#ff7f0e", 36]].forEach(([label, color, y]) => {
+    ctx.strokeStyle = color; ctx.lineWidth = 2.8;
+    ctx.beginPath(); ctx.moveTo(10, y); ctx.lineTo(32, y); ctx.stroke();
+    ctx.fillStyle = "#222"; ctx.fillText(label, 38, y);
+  });
+}
+
+function drawAltitude() {
+  const ctx = altCtx, W = ALT_W, H = ALT_H;
+  const L = 44, Rm = 12, T = 22, B = 38;
+  const S = STATE.win;
+  const cur = currentMoment();
+  const span = S.hours[S.hours.length - 1];
+  const sx = (h) => L + h / span * (W - L - Rm);
+  const sy = (a) => H - B - a / 90 * (H - T - B);
+  ctx.clearRect(0, 0, W, H);
+
+  ctx.font = "11px system-ui, sans-serif";
+  ctx.textAlign = "right"; ctx.textBaseline = "middle";
+  for (const a of [0, 30, 60, 90]) {
+    ctx.strokeStyle = "rgba(0,0,0,0.1)"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(L, sy(a)); ctx.lineTo(W - Rm, sy(a)); ctx.stroke();
+    ctx.fillStyle = "#222"; ctx.fillText(String(a), L - 6, sy(a));
+  }
+  ctx.strokeStyle = "#000"; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.moveTo(L, sy(0)); ctx.lineTo(W - Rm, sy(0)); ctx.stroke();
+
+  ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.fillStyle = "#222";
+  for (let h = 0; h <= span; h += 5) {
+    ctx.fillText(String(h), sx(h), sy(0) + 5);
+  }
+  ctx.textBaseline = "bottom";
+  ctx.fillText("Hours after sunset", W / 2, H - 1);
+  ctx.textAlign = "left"; ctx.textBaseline = "top";
+  ctx.fillText("Altitude (°)", L, 3);
+
+  const drawCurve = (vals, color) => {
+    ctx.strokeStyle = color; ctx.lineWidth = 2.2; ctx.lineJoin = "round";
+    ctx.beginPath();
+    let pen = false;
+    vals.forEach((a, i) => {
+      if (a >= 0) {
+        if (pen) ctx.lineTo(sx(S.hours[i]), sy(a)); else ctx.moveTo(sx(S.hours[i]), sy(a));
+        pen = true;
+      } else {
+        pen = false;
+      }
+    });
+    ctx.stroke();
+  };
+  drawCurve(S.moon.map(p => p.alt), "#1f77b4");
+  drawCurve(S.sun.map(p => p.alt), "#ff7f0e");
+
+  const h = cur.h;
+  ctx.strokeStyle = "#000"; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.moveTo(sx(h), T); ctx.lineTo(sx(h), sy(0)); ctx.stroke();
+  const dot = (a, fill) => {
+    ctx.beginPath(); ctx.arc(sx(h), sy(a), 5.5, 0, 2 * Math.PI);
+    ctx.fillStyle = fill; ctx.fill();
+    ctx.strokeStyle = "#000"; ctx.lineWidth = 1.5; ctx.stroke();
+  };
+  if (cur.mo.alt >= 0) dot(cur.mo.alt, "gold");
+  if (cur.su.alt >= 0) dot(cur.su.alt, "#ff7f0e");
+
+  ctx.font = "11px system-ui, sans-serif"; ctx.textBaseline = "middle"; ctx.textAlign = "left";
+  [["Moon alt", "#1f77b4", 12], ["Sun alt", "#ff7f0e", 26]].forEach(([label, color, y]) => {
+    const x = W - 110;
+    ctx.strokeStyle = color; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 18, y); ctx.stroke();
+    ctx.fillStyle = "#222"; ctx.fillText(label, x + 23, y);
+  });
+}
+
+// ---------------------------------------------------------------- app logic
+
+function showIndex(i, exactMs = null) {
+  const S = STATE.win;
+  STATE.idx = i;
+  STATE.exactMs = exactMs;
+  const { t, mo, su } = currentMoment();
+  const moonUp = mo.alt >= 0, sunUp = su.alt >= 0;
+  const sub = moonSublunarPoint(t);
+  const subStr = `${sub.lat.toFixed(5)}, ${sub.lon.toFixed(5)}`;
+  const mapsUrl = `https://www.google.com/maps?q=${sub.lat.toFixed(5)},${sub.lon.toFixed(5)}`;
+
+  drawDisc();
+  drawAltitude();
+
+  document.getElementById("info").innerHTML =
+    `<div><strong>${fmtFull(t, S.offH)} ${tzLabel(S.offH)}</strong></div>` +
+    `<div>Moon: alt ${mo.alt.toFixed(1)}° (${moonUp ? "above" : "below"}), ` +
+    `az ${mo.az.toFixed(1)}°, illum ${mo.illum.toFixed(1)}%</div>` +
+    `<div>Sun: alt ${su.alt.toFixed(1)}° (${sunUp ? "above" : "below"}), ` +
+    `az ${su.az.toFixed(1)}°</div>` +
+    `<div>Moon zenith (alt 90°, az 0°): <code>${subStr}</code> ` +
+    `<a href="${mapsUrl}" target="_blank" rel="noopener">[Map]</a></div>`;
+}
+
+function recalc(lat, lon, y, mo, d) {
+  const win = computeWindow(lat, lon, y, mo, d);
+  win.hours = win.times.map(t => (t - win.sunset) / 3600000);
+  STATE.win = win;
+  STATE.lat = lat;
+  STATE.lon = lon;
+
+  document.getElementById("header").textContent =
+    `Sunset ${fmtDMH(win.sunset, win.offH)} → ${fmtDMH(win.sunsetNext, win.offH)} ${tzLabel(win.offH)}` +
+    ` | Sunrise ${fmtHM(win.sunrise, win.offH)}` +
+    ` | Loc ${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+
+  const slider = document.getElementById("slider");
+  slider.max = win.times.length - 1;
+  slider.value = 0;
+  showIndex(0);
+}
+
+function setStatus(msg) { document.getElementById("status").textContent = msg; }
+
+function onRecalc() {
+  try {
+    const { lat, lon } = parseCoords(document.getElementById("coords").value);
+    const { y, mo, d } = parseDate(document.getElementById("date").value);
+    recalc(lat, lon, y, mo, d);
+    setStatus("");
+  } catch (err) {
+    setStatus(`Error: ${err.message}`);
+  }
+}
+
+// Show the window containing current time for the current coordinates, evaluating exact nowMs.
+function onNow() {
+  try {
+    const { lat, lon } = parseCoords(document.getElementById("coords").value);
+    const offH = Math.round(lon / 15);
+    const nowMs = Date.now();
+    const p = localParts(nowMs, offH);
+    let y = p.y, mo = p.mo + 1, d = p.d;
+
+    const w = findWindow(lat, lon, y, mo, d, offH);
+    if (nowMs < w.sunset) {
+      const prev = new Date(Date.UTC(y, mo - 1, d - 1));
+      y = prev.getUTCFullYear(); mo = prev.getUTCMonth() + 1; d = prev.getUTCDate();
+    }
+    document.getElementById("date").value = `${y}-${pad(mo)}-${pad(d)}`;
+    recalc(lat, lon, y, mo, d);
+
+    const idx = Math.round((nowMs - STATE.win.sunset) / MS_MIN / SAMPLE_MIN);
+    const clamped = Math.min(Math.max(idx, 0), STATE.win.times.length - 1);
+    document.getElementById("slider").value = clamped;
+    showIndex(clamped, nowMs);
+    setStatus("");
+  } catch (err) {
+    setStatus(`Error: ${err.message}`);
+  }
+}
+
+function init() {
+  discCtx = setupCanvas(document.getElementById("disc"), DISC_SIZE, DISC_SIZE);
+  altCtx = setupCanvas(document.getElementById("alt"), ALT_W, ALT_H);
+
+  const p = localParts(Date.now(), Math.round(DEFAULT_LON / 15));
+  document.getElementById("date").value = `${p.y}-${pad(p.mo + 1)}-${pad(p.d)}`;
+
+  document.getElementById("recalc").addEventListener("click", onRecalc);
+  document.getElementById("now").addEventListener("click", onNow);
+  document.getElementById("coords").addEventListener("keydown", (e) => { if (e.key === "Enter") onRecalc(); });
+  document.getElementById("date").addEventListener("keydown", (e) => { if (e.key === "Enter") onRecalc(); });
+  document.getElementById("slider").addEventListener("input", (e) => showIndex(+e.target.value));
+  window.addEventListener("resize", () => { if (STATE.win) { drawDisc(); drawAltitude(); } });
+
+  onRecalc();
+}
+
+if (typeof document !== "undefined" && document.getElementById("disc")) {
+  init();
+}
+</script>
+</body>
+</html>

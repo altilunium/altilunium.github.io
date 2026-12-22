@@ -45,18 +45,6 @@
       background: #000000 !important;
       font-family: 'Inter', sans-serif !important;
     }
-    .leaflet-tile-pane {
-      z-index: 2 !important;
-    }
-    .leaflet-overlay-pane {
-      z-index: 4 !important;
-    }
-    .leaflet-marker-pane {
-      z-index: 6 !important;
-    }
-    .leaflet-tooltip-pane {
-      z-index: 7 !important;
-    }
     /* Hide default leaflet attribution clutter or style compactly */
     .leaflet-control-attribution {
       background: rgba(0, 0, 0, 0.7) !important;
@@ -76,10 +64,10 @@
       position: absolute;
       top: 50%;
       left: 50%;
-      width: 24px;
-      height: 24px;
+      width: 22px;
+      height: 22px;
       border-radius: 9999px;
-      background: rgba(56, 189, 248, 0.55);
+      background: rgba(56, 189, 248, 0.45);
       animation: pulse-ring 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
       pointer-events: none;
     }
@@ -88,34 +76,39 @@
       top: 50%;
       left: 50%;
       transform: translate(-50%, -50%);
-      width: 14px;
-      height: 14px;
+      width: 12px;
+      height: 12px;
       border-radius: 9999px;
       background: #38bdf8;
       border: 2px solid #ffffff;
-      box-shadow: 0 0 12px #38bdf8, 0 0 22px rgba(56, 189, 248, 0.8);
+      box-shadow: 0 0 10px #38bdf8;
     }
     /* Saved Place Dot Marker */
-    .place-marker-icon {
-      background: transparent !important;
-      border: none !important;
-      overflow: visible !important;
-    }
     .place-marker-wrap {
       position: relative;
-      width: 24px;
-      height: 24px;
+      width: 28px;
+      height: 28px;
       display: flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
     }
+    .place-halo {
+      position: absolute;
+      width: 24px;
+      height: 24px;
+      border-radius: 9999px;
+      opacity: 0.35;
+      pointer-events: none;
+    }
     .place-dot {
+      position: relative;
       width: 14px;
       height: 14px;
       border-radius: 9999px;
       border: 2px solid #ffffff;
       transition: transform 0.15s ease, box-shadow 0.15s ease;
+      z-index: 2;
     }
     .place-marker-wrap:hover .place-dot,
     .place-marker-wrap.selected .place-dot {
@@ -124,28 +117,39 @@
     }
     .place-label {
       position: absolute;
-      top: 20px;
+      top: 24px;
       left: 50%;
       transform: translateX(-50%);
       white-space: nowrap;
-      font-size: 11px;
-      font-weight: 700;
-      padding: 2px 6px;
+      font-size: 10px;
+      font-weight: 600;
+      padding: 1px 5px;
       border-radius: 4px;
       background: rgba(9, 9, 11, 0.92);
-      color: #ffffff;
-      border: 1px solid rgba(255, 255, 255, 0.35);
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+      color: #f4f4f5;
+      border: 1px solid rgba(255, 255, 255, 0.25);
       pointer-events: none;
-      max-width: 130px;
+      max-width: 120px;
       overflow: hidden;
       text-overflow: ellipsis;
+      z-index: 3;
     }
     .place-marker-wrap.selected .place-label {
       background: #f59e0b;
       color: #000000;
       border-color: #ffffff;
       z-index: 999;
+    }
+    /* Ensure marker & overlay panes always stay visible above black map container */
+    .leaflet-marker-pane {
+      z-index: 650 !important;
+      opacity: 1 !important;
+      visibility: visible !important;
+    }
+    .leaflet-overlay-pane {
+      z-index: 600 !important;
+      opacity: 1 !important;
+      visibility: visible !important;
     }
     /* Custom thin scrollbar */
     ::-webkit-scrollbar {
@@ -244,40 +248,46 @@
         <div class="flex items-start justify-between gap-2">
           <div class="min-w-0">
             <div class="flex items-center gap-1.5">
-              <span id="detailColorDot" class="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0"></span>
+              <span id="detailColorDot" class="w-3 h-3 rounded-full bg-amber-400 border border-white shrink-0"></span>
               <h3 id="detailName" class="text-sm font-bold text-white truncate">Place Name</h3>
-              <span id="detailTagBadge" class="text-[10px] px-1.5 py-0.2 rounded bg-zinc-800 text-zinc-300 border border-zinc-700">Waypoint</span>
+              <span id="detailTagBadge" class="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300 border border-zinc-700 shrink-0">Waypoint</span>
             </div>
             <p id="detailCoords" class="font-mono-num text-[11px] text-zinc-400 mt-0.5">0.000000, 0.000000</p>
           </div>
-          <button id="btnCloseDetail" type="button" class="p-1 rounded hover:bg-zinc-800 text-zinc-400 hover:text-white">
+          <button id="btnCloseDetail" type="button" class="p-1.5 rounded-lg hover:bg-zinc-800 text-zinc-400 hover:text-white" title="Close details">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
           </button>
         </div>
 
         <!-- Relative Vector Telemetry from Current GPS -->
-        <div class="mt-2 grid grid-cols-3 gap-1.5 bg-zinc-900/90 border border-zinc-800 rounded-lg p-2">
+        <div class="mt-2.5 grid grid-cols-3 gap-1.5 bg-zinc-900 border border-zinc-800 rounded-lg p-2">
           <div>
             <div class="text-[9px] uppercase tracking-wider text-zinc-500">Distance</div>
             <div id="detailDistance" class="font-mono-num text-xs font-bold text-sky-400">-- m</div>
           </div>
           <div>
             <div class="text-[9px] uppercase tracking-wider text-zinc-500">Direction</div>
-            <div id="detailBearing" class="font-mono-num text-xs font-bold text-amber-400">--° (--)</div>
+            <div class="flex items-center gap-1">
+              <span id="detailDirectionArrow" class="inline-block text-amber-400 text-xs font-bold leading-none transition-transform duration-150">↑</span>
+              <span id="detailBearing" class="font-mono-num text-xs font-bold text-amber-400">--° (--)</span>
+            </div>
           </div>
           <div>
-            <div class="text-[9px] uppercase tracking-wider text-zinc-500">Saved Acc.</div>
+            <div class="text-[9px] uppercase tracking-wider text-zinc-500">Capture Acc.</div>
             <div id="detailAccuracy" class="font-mono-num text-xs font-medium text-zinc-300">-- m</div>
           </div>
         </div>
 
-        <p id="detailNotes" class="mt-2 text-xs text-zinc-300 bg-zinc-900/50 rounded p-1.5 border border-zinc-800/80 whitespace-pre-wrap break-words hidden"></p>
+        <p id="detailNotes" class="mt-2 text-xs text-zinc-200 bg-zinc-900/70 rounded-lg p-2 border border-zinc-800 whitespace-pre-wrap break-words hidden"></p>
         <div id="detailTimestamp" class="mt-1.5 text-[10px] text-zinc-500 font-mono-num"></div>
 
         <!-- Action Buttons: Edit / Delete -->
-        <div class="mt-2.5 flex items-center justify-end gap-2">
-          <button id="btnDeletePlace" type="button" class="px-2.5 py-1 rounded bg-red-950/70 hover:bg-red-900 border border-red-800/70 text-red-300 text-xs font-medium">Delete</button>
-          <button id="btnEditPlace" type="button" class="px-3 py-1 rounded bg-zinc-800 hover:bg-zinc-700 border border-zinc-600 text-white text-xs font-semibold">Edit Place</button>
+        <div class="mt-2.5 flex items-center justify-between gap-2 pt-2 border-t border-zinc-800/80">
+          <button id="btnCenterSelected" type="button" class="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-sky-400 text-xs font-medium">Center</button>
+          <div class="flex items-center gap-2">
+            <button id="btnDeletePlace" type="button" class="px-3 py-1.5 rounded-lg bg-red-950/80 hover:bg-red-900 border border-red-800/80 text-red-300 text-xs font-semibold">Delete</button>
+            <button id="btnEditPlace" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs font-bold">Edit</button>
+          </div>
         </div>
       </div>
 
@@ -490,11 +500,13 @@
         detailTagBadge: document.getElementById('detailTagBadge'),
         detailCoords: document.getElementById('detailCoords'),
         detailDistance: document.getElementById('detailDistance'),
+        detailDirectionArrow: document.getElementById('detailDirectionArrow'),
         detailBearing: document.getElementById('detailBearing'),
         detailAccuracy: document.getElementById('detailAccuracy'),
         detailNotes: document.getElementById('detailNotes'),
         detailTimestamp: document.getElementById('detailTimestamp'),
         btnCloseDetail: document.getElementById('btnCloseDetail'),
+        btnCenterSelected: document.getElementById('btnCenterSelected'),
         btnEditPlace: document.getElementById('btnEditPlace'),
         btnDeletePlace: document.getElementById('btnDeletePlace'),
         btnCancelEdit: document.getElementById('btnCancelEdit'),
@@ -582,8 +594,8 @@
       }
 
       function bearingToCardinal(deg) {
-        const dirs = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
-        const idx = Math.round(deg / 22.5) % 16;
+        const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+        const idx = Math.round(deg / 45) % 8;
         return dirs[idx];
       }
 
@@ -606,9 +618,8 @@
       const osmLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxNativeZoom: 19,
         maxZoom: 22,
-        opacity: 0,
         attribution: '© OpenStreetMap'
-      }).addTo(map);
+      });
 
       // Layer groups for clean vector & marker management
       const radarRingsGroup = L.layerGroup().addTo(map);
@@ -636,10 +647,10 @@
           userAccuracyCircle = L.circle(latLng, {
             radius: accuracy,
             color: '#38bdf8',
-            weight: 1.5,
-            opacity: 0.6,
+            weight: 1,
+            opacity: 0.45,
             fillColor: '#38bdf8',
-            fillOpacity: 0.14,
+            fillOpacity: 0.1,
             interactive: false
           }).addTo(userLayerGroup);
         } else {
@@ -650,7 +661,7 @@
         // Pulsing cyan core dot
         if (!userDotMarker) {
           const icon = L.divIcon({
-            className: 'place-marker-icon',
+            className: '',
             html: `<div class="relative w-6 h-6"><div class="gps-pulse"></div><div class="gps-core"></div></div>`,
             iconSize: [24, 24],
             iconAnchor: [12, 12]
@@ -666,9 +677,9 @@
           [10, 50, 100, 250].forEach((radiusM) => {
             L.circle(latLng, {
               radius: radiusM,
-              color: '#3f3f46',
+              color: '#27272a',
               weight: 1,
-              dashArray: '4, 6',
+              dashArray: '3, 5',
               fill: false,
               interactive: false
             }).addTo(radarRingsGroup);
@@ -690,26 +701,41 @@
         placeMarkersMap.clear();
 
         state.places.forEach((place) => {
-          const lat = Number(place.lat);
-          const lng = Number(place.lng);
-          if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
-
           const isSelected = place.id === state.selectedPlaceId;
-          const color = place.color || '#00ff88';
+          const color = place.color || '#f59e0b';
+
+          // Vector circle backing on overlayPane guarantees visibility on #000000 even before icon paint
+          const vectorBacking = L.circleMarker([place.lat, place.lng], {
+            radius: isSelected ? 10 : 7,
+            color: '#ffffff',
+            weight: 2,
+            fillColor: color,
+            fillOpacity: 1,
+            interactive: true
+          });
+          vectorBacking.on('click', (e) => {
+            L.DomEvent.stopPropagation(e);
+            selectPlace(place.id);
+          });
+          vectorBacking.addTo(placesLayerGroup);
+
           const icon = L.divIcon({
-            className: 'place-marker-icon',
+            className: 'custom-place-div-icon',
             html: `
               <div class="place-marker-wrap ${isSelected ? 'selected' : ''}">
-                <div class="place-dot" style="background-color: ${color}; box-shadow: 0 0 10px ${color}, 0 0 20px ${color}aa;"></div>
+                <div class="place-halo" style="background-color: ${color};"></div>
+                <div class="place-dot" style="background-color: ${color}; box-shadow: 0 0 12px ${color};"></div>
                 <div class="place-label">${escapeHtml(place.name)}</div>
               </div>
             `,
-            iconSize: [24, 24],
-            iconAnchor: [12, 12]
+            iconSize: [28, 28],
+            iconAnchor: [14, 14]
           });
 
-          const marker = L.marker([lat, lng], {
+          const marker = L.marker([place.lat, place.lng], {
             icon,
+            interactive: true,
+            bubblingMouseEvents: false,
             zIndexOffset: isSelected ? 900 : 500
           });
 
@@ -719,6 +745,10 @@
           });
 
           marker.addTo(placesLayerGroup);
+          const markerEl = marker.getElement();
+          if (markerEl) {
+            L.DomEvent.disableClickPropagation(markerEl);
+          }
           placeMarkersMap.set(place.id, marker);
         });
 
@@ -742,7 +772,9 @@
           const cardinal = bearingToCardinal(bearing);
 
           el.detailDistance.textContent = formatDistance(dist);
-          el.detailBearing.textContent = `${Math.round(bearing)}° (${cardinal})`;
+          el.detailBearing.textContent = `${cardinal} (${Math.round(bearing)}°)`;
+          el.detailDirectionArrow.style.transform = `rotate(${Math.round(bearing)}deg)`;
+          el.detailDirectionArrow.classList.remove('hidden');
 
           // Visual dashed vector line from current GPS to selected place
           L.polyline(
@@ -754,19 +786,22 @@
               color: '#38bdf8',
               weight: 2,
               dashArray: '5, 6',
-              opacity: 0.85,
+              opacity: 0.9,
               interactive: false
             }
           ).addTo(vectorLineGroup);
         } else {
           el.detailDistance.textContent = 'No GPS';
-          el.detailBearing.textContent = '--°';
+          el.detailBearing.textContent = '--° (--)';
+          el.detailDirectionArrow.classList.add('hidden');
         }
       }
 
       // Select Place & Open Detail Drawer
       function selectPlace(id) {
         state.selectedPlaceId = id;
+        deleteConfirmArmed = false;
+        el.btnDeletePlace.textContent = 'Delete';
         const place = state.places.find((p) => p.id === id);
         if (!place) return;
 
@@ -980,6 +1015,13 @@
       // Detail Drawer: Edit & Delete Handlers
       el.btnCloseDetail.addEventListener('click', closePlaceDetail);
 
+      el.btnCenterSelected.addEventListener('click', () => {
+        const place = state.places.find((p) => p.id === state.selectedPlaceId);
+        if (place) {
+          map.setView([place.lat, place.lng], Math.max(map.getZoom(), 18), { animate: true });
+        }
+      });
+
       el.btnEditPlace.addEventListener('click', () => {
         const place = state.places.find((p) => p.id === state.selectedPlaceId);
         if (!place) return;
@@ -1043,16 +1085,19 @@
       el.btnToggleMap.addEventListener('click', () => {
         state.isMapVisible = !state.isMapVisible;
         if (state.isMapVisible) {
-          osmLayer.setOpacity(1);
+          osmLayer.addTo(map);
+          osmLayer.bringToBack();
           el.toggleMapLabel.textContent = 'Toggle Map: OSM';
           el.btnToggleMap.classList.add('border-emerald-500/70', 'bg-emerald-950/40');
           showToast('OpenStreetMap basemap enabled');
         } else {
-          osmLayer.setOpacity(0);
+          map.removeLayer(osmLayer);
+          document.getElementById('map').style.backgroundColor = '#000000';
           el.toggleMapLabel.textContent = 'Toggle Map: OFF';
           el.btnToggleMap.classList.remove('border-emerald-500/70', 'bg-emerald-950/40');
           showToast('Pure black radar mode');
         }
+        map.invalidateSize();
         renderUserLocation();
         renderAllPlaces();
       });
@@ -1241,14 +1286,11 @@
       // Boot Application
       loadPlaces();
       el.placeCountBadge.textContent = state.places.length;
-      if (state.places.length > 0) {
-        const lastPlace = state.places[state.places.length - 1];
-        if (Number.isFinite(Number(lastPlace.lat)) && Number.isFinite(Number(lastPlace.lng))) {
-          map.setView([Number(lastPlace.lat), Number(lastPlace.lng)], 18);
-        }
-      }
-      renderAllPlaces();
-      startGpsWatch();
+      map.whenReady(() => {
+        map.invalidateSize();
+        renderAllPlaces();
+        startGpsWatch();
+      });
     })();
   </script>
 </body>

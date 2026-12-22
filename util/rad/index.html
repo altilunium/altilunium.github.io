@@ -1,0 +1,1223 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>GPS Field Radar & Place Plotter</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Leaflet CSS & JS for exact Web Mercator projection & OSM basemap toggle -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <!-- Inter & JetBrains Mono Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: #000000;
+      color: #f3f4f6;
+      font-family: 'Inter', sans-serif;
+      overflow: hidden;
+      user-select: none;
+    }
+    .font-mono-num {
+      font-family: 'JetBrains Mono', monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    /* Pure black Leaflet container when OSM basemap is toggled off */
+    #map {
+      width: 100%;
+      height: 100%;
+      background-color: #000000 !important;
+      z-index: 1;
+      cursor: crosshair;
+    }
+    .leaflet-container {
+      background: #000000 !important;
+      font-family: 'Inter', sans-serif !important;
+    }
+    /* Hide default leaflet attribution clutter or style compactly */
+    .leaflet-control-attribution {
+      background: rgba(0, 0, 0, 0.7) !important;
+      color: #6b7280 !important;
+      font-size: 9px !important;
+      padding: 1px 4px !important;
+    }
+    .leaflet-control-attribution a {
+      color: #9ca3af !important;
+    }
+    /* Pulsing User GPS Dot */
+    @keyframes pulse-ring {
+      0% { transform: translate(-50%, -50%) scale(0.7); opacity: 0.9; }
+      100% { transform: translate(-50%, -50%) scale(2.4); opacity: 0; }
+    }
+    .gps-pulse {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 22px;
+      height: 22px;
+      border-radius: 9999px;
+      background: rgba(56, 189, 248, 0.45);
+      animation: pulse-ring 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+      pointer-events: none;
+    }
+    .gps-core {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 12px;
+      height: 12px;
+      border-radius: 9999px;
+      background: #38bdf8;
+      border: 2px solid #ffffff;
+      box-shadow: 0 0 10px #38bdf8;
+    }
+    /* Saved Place Dot Marker */
+    .place-marker-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .place-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 9999px;
+      border: 1.5px solid #000000;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .place-marker-wrap:hover .place-dot,
+    .place-marker-wrap.selected .place-dot {
+      transform: scale(1.45);
+      border-color: #ffffff;
+    }
+    .place-label {
+      position: absolute;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      white-space: nowrap;
+      font-size: 10px;
+      font-weight: 600;
+      padding: 1px 4px;
+      border-radius: 3px;
+      background: rgba(0, 0, 0, 0.78);
+      color: #e5e7eb;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      pointer-events: none;
+      max-width: 110px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .place-marker-wrap.selected .place-label {
+      background: #f59e0b;
+      color: #000000;
+      border-color: #ffffff;
+      z-index: 999;
+    }
+    /* Custom thin scrollbar */
+    ::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #09090b;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #27272a;
+      border-radius: 2px;
+    }
+  </style>
+</head>
+<body class="bg-black text-zinc-100 flex flex-col h-screen w-screen overflow-hidden">
+
+  <!-- TOP COMPACT HUD BAR -->
+  <header class="z-30 bg-zinc-950/95 border-b border-zinc-800 px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-1.5 shrink-0">
+    <!-- Left: Live GPS Accuracy Badge & Coordinates -->
+    <div class="flex items-center gap-2 min-w-0">
+      <div id="gpsStatusBadge" class="flex items-center gap-1.5 px-2 py-1 rounded bg-zinc-900 border border-zinc-700 text-xs font-semibold shrink-0" title="Live GPS Accuracy (lower meters = more accurate)">
+        <span id="gpsDot" class="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse"></span>
+        <span class="text-zinc-400 text-[10px] uppercase tracking-wider">GPS</span>
+        <span id="gpsAccuracyText" class="font-mono-num text-amber-400 text-xs">WAIT...</span>
+      </div>
+
+      <div class="flex flex-col leading-tight min-w-0">
+        <div id="gpsCoordsText" class="font-mono-num text-[11px] text-zinc-200 truncate">Acquiring satellites...</div>
+        <div id="gpsMetaText" class="font-mono-num text-[10px] text-zinc-500 truncate">Tap anywhere on screen to plot point</div>
+      </div>
+    </div>
+
+    <!-- Right: Action Buttons -->
+    <div class="flex items-center gap-1.5 shrink-0">
+      <!-- Simulate / Manual GPS Toggle (for desktop testing or weak indoor GPS) -->
+      <button id="btnSimGps" type="button" class="px-2 py-1.5 rounded bg-zinc-900 hover:bg-zinc-800 active:bg-zinc-700 border border-zinc-700 text-[11px] font-medium text-zinc-300 flex items-center gap-1" title="Simulate or override GPS position">
+        <svg class="w-3.5 h-3.5 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+        <span class="hidden sm:inline">Sim GPS</span>
+      </button>
+
+      <!-- Toggle Map Button (Black Screen <-> OSM Basemap) -->
+      <button id="btnToggleMap" type="button" class="px-2.5 py-1.5 rounded bg-zinc-900 hover:bg-zinc-800 active:bg-zinc-700 border border-zinc-700 text-[11px] font-semibold text-zinc-100 flex items-center gap-1.5 transition-colors">
+        <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/></svg>
+        <span id="toggleMapLabel">Toggle Map: OFF</span>
+      </button>
+
+      <!-- Data Export/Import Menu Trigger -->
+      <button id="btnDataMenu" type="button" class="px-2 py-1.5 rounded bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[11px] font-medium text-zinc-300" title="Places List & JSON Export/Import">
+        <span id="placeCountBadge" class="font-mono-num text-amber-400 font-bold">0</span> pts
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN RELATIVE SPATIAL VIEWPORT -->
+  <main class="relative flex-1 w-full h-full bg-black overflow-hidden">
+    <!-- Leaflet Map / Pure Black Canvas Container -->
+    <div id="map"></div>
+
+    <!-- Subtle Radar Overlay (North Arrow & Scale Hint when in Black Mode) -->
+    <div id="radarOverlay" class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
+      <!-- Top-Left North Indicator & Hint -->
+      <div class="absolute top-2.5 left-2.5 flex flex-col gap-1">
+        <div class="w-7 h-7 rounded-full bg-zinc-950/80 border border-zinc-800 flex items-center justify-center text-[10px] font-bold text-zinc-400">
+          N▲
+        </div>
+        <div id="scaleReadout" class="px-1.5 py-0.5 rounded bg-zinc-950/80 border border-zinc-800/80 font-mono-num text-[10px] text-zinc-400">
+          Zoom: 18
+        </div>
+      </div>
+    </div>
+
+    <!-- Right-Side Floating Map Controls (Zoom & Center on Me) -->
+    <div class="absolute top-2.5 right-2.5 z-20 flex flex-col gap-1.5">
+      <button id="btnCenterMe" type="button" class="w-9 h-9 rounded-lg bg-zinc-900/90 hover:bg-zinc-800 active:bg-zinc-700 border border-zinc-700 flex items-center justify-center text-sky-400 shadow-lg" title="Center on My GPS Location">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" stroke-width="2"/><path stroke-linecap="round" stroke-width="2" d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>
+      </button>
+      <button id="btnZoomIn" type="button" class="w-9 h-9 rounded-lg bg-zinc-900/90 hover:bg-zinc-800 active:bg-zinc-700 border border-zinc-700 flex items-center justify-center text-zinc-200 font-bold text-base shadow-lg" title="Zoom In">+</button>
+      <button id="btnZoomOut" type="button" class="w-9 h-9 rounded-lg bg-zinc-900/90 hover:bg-zinc-800 active:bg-zinc-700 border border-zinc-700 flex items-center justify-center text-zinc-200 font-bold text-base shadow-lg" title="Zoom Out">−</button>
+      <button id="btnFitAll" type="button" class="w-9 h-9 rounded-lg bg-zinc-900/90 hover:bg-zinc-800 active:bg-zinc-700 border border-zinc-700 flex items-center justify-center text-zinc-300 text-[10px] font-bold shadow-lg" title="Fit All Points">FIT</button>
+    </div>
+
+    <!-- BOTTOM PRIMARY ACTION BAR: "+ Add Here (GPS)" -->
+    <div id="bottomActionBar" class="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 w-auto max-w-[95vw]">
+      <button id="btnAddCurrentGps" type="button" class="px-4 py-2.5 rounded-full bg-emerald-500 hover:bg-emerald-400 active:bg-emerald-600 text-zinc-950 font-bold text-xs sm:text-sm shadow-[0_0_20px_rgba(16,185,129,0.4)] flex items-center gap-2 transition-transform active:scale-95 whitespace-nowrap">
+        <svg class="w-4 h-4 stroke-[2.5]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+        <span>Add Current GPS Place</span>
+        <span id="btnGpsAccPill" class="font-mono-num text-[10px] px-1.5 py-0.5 rounded-full bg-zinc-950/20 text-zinc-950 font-extrabold">--m</span>
+      </button>
+    </div>
+
+    <!-- SELECTED PLACE DETAIL / EDIT DRAWER (Bottom Sheet) -->
+    <div id="placeDetailDrawer" class="hidden absolute bottom-3 left-1/2 -translate-x-1/2 z-30 w-[94vw] max-w-md bg-zinc-950/95 border border-zinc-700 rounded-xl p-3 shadow-2xl backdrop-blur-md">
+      <!-- View Mode -->
+      <div id="detailViewMode">
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5">
+              <span id="detailColorDot" class="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0"></span>
+              <h3 id="detailName" class="text-sm font-bold text-white truncate">Place Name</h3>
+              <span id="detailTagBadge" class="text-[10px] px-1.5 py-0.2 rounded bg-zinc-800 text-zinc-300 border border-zinc-700">Waypoint</span>
+            </div>
+            <p id="detailCoords" class="font-mono-num text-[11px] text-zinc-400 mt-0.5">0.000000, 0.000000</p>
+          </div>
+          <button id="btnCloseDetail" type="button" class="p-1 rounded hover:bg-zinc-800 text-zinc-400 hover:text-white">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <!-- Relative Vector Telemetry from Current GPS -->
+        <div class="mt-2 grid grid-cols-3 gap-1.5 bg-zinc-900/90 border border-zinc-800 rounded-lg p-2">
+          <div>
+            <div class="text-[9px] uppercase tracking-wider text-zinc-500">Distance</div>
+            <div id="detailDistance" class="font-mono-num text-xs font-bold text-sky-400">-- m</div>
+          </div>
+          <div>
+            <div class="text-[9px] uppercase tracking-wider text-zinc-500">Direction</div>
+            <div id="detailBearing" class="font-mono-num text-xs font-bold text-amber-400">--° (--)</div>
+          </div>
+          <div>
+            <div class="text-[9px] uppercase tracking-wider text-zinc-500">Saved Acc.</div>
+            <div id="detailAccuracy" class="font-mono-num text-xs font-medium text-zinc-300">-- m</div>
+          </div>
+        </div>
+
+        <p id="detailNotes" class="mt-2 text-xs text-zinc-300 bg-zinc-900/50 rounded p-1.5 border border-zinc-800/80 whitespace-pre-wrap break-words hidden"></p>
+        <div id="detailTimestamp" class="mt-1.5 text-[10px] text-zinc-500 font-mono-num"></div>
+
+        <!-- Action Buttons: Edit / Delete -->
+        <div class="mt-2.5 flex items-center justify-end gap-2">
+          <button id="btnDeletePlace" type="button" class="px-2.5 py-1 rounded bg-red-950/70 hover:bg-red-900 border border-red-800/70 text-red-300 text-xs font-medium">Delete</button>
+          <button id="btnEditPlace" type="button" class="px-3 py-1 rounded bg-zinc-800 hover:bg-zinc-700 border border-zinc-600 text-white text-xs font-semibold">Edit Place</button>
+        </div>
+      </div>
+
+      <!-- Inline Edit Mode -->
+      <form id="detailEditForm" class="hidden space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-amber-400">Edit Saved Place</span>
+          <button type="button" id="btnCancelEdit" class="text-xs text-zinc-400 hover:text-white">Cancel</button>
+        </div>
+        <div class="grid grid-cols-3 gap-1.5">
+          <input id="editName" type="text" required placeholder="Place Name" class="col-span-2 bg-zinc-900 border border-zinc-700 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-sky-500" />
+          <select id="editColor" class="bg-zinc-900 border border-zinc-700 rounded px-1.5 py-1 text-xs text-white focus:outline-none">
+            <option value="#f59e0b">Amber</option>
+            <option value="#10b981">Emerald</option>
+            <option value="#ec4899">Pink</option>
+            <option value="#a855f7">Purple</option>
+            <option value="#ef4444">Red</option>
+            <option value="#38bdf8">Cyan</option>
+          </select>
+        </div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <input id="editLat" type="number" step="any" required placeholder="Latitude" class="font-mono-num bg-zinc-900 border border-zinc-700 rounded px-2 py-1 text-xs text-white focus:outline-none" />
+          <input id="editLng" type="number" step="any" required placeholder="Longitude" class="font-mono-num bg-zinc-900 border border-zinc-700 rounded px-2 py-1 text-xs text-white focus:outline-none" />
+        </div>
+        <textarea id="editNotes" rows="2" placeholder="Notes / details..." class="w-full bg-zinc-900 border border-zinc-700 rounded px-2 py-1 text-xs text-white focus:outline-none"></textarea>
+        <div class="flex justify-end gap-2">
+          <button type="submit" class="px-3 py-1 rounded bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-bold text-xs">Save Changes</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- ADD NEW PLACE MODAL (For Current GPS or Clicked Point on Black Screen/Map) -->
+    <div id="addPlaceModal" class="hidden fixed inset-0 z-40 bg-black/75 backdrop-blur-xs flex items-center justify-center p-3">
+      <form id="addPlaceForm" class="w-full max-w-sm bg-zinc-950 border border-zinc-700 rounded-xl p-3.5 shadow-2xl space-y-2.5">
+        <div class="flex items-center justify-between border-b border-zinc-800 pb-2">
+          <div>
+            <h2 id="addModalTitle" class="text-sm font-bold text-white">Add Place at Current GPS</h2>
+            <p id="addModalSubtitle" class="font-mono-num text-[10px] text-emerald-400">GPS Accuracy: ±5.0m</p>
+          </div>
+          <button type="button" id="btnCloseAddModal" class="p-1 text-zinc-400 hover:text-white">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2">
+          <div class="col-span-2">
+            <label class="block text-[10px] uppercase text-zinc-400 mb-0.5">Place Name *</label>
+            <input id="inputPlaceName" type="text" required placeholder="e.g. Basecamp, Corner Peg" class="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-[10px] uppercase text-zinc-400 mb-0.5">Dot Color</label>
+            <select id="inputPlaceColor" class="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-white focus:outline-none">
+              <option value="#f59e0b">Amber</option>
+              <option value="#10b981">Emerald</option>
+              <option value="#ec4899">Pink</option>
+              <option value="#a855f7">Purple</option>
+              <option value="#ef4444">Red</option>
+              <option value="#38bdf8">Cyan</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[10px] uppercase text-zinc-400 mb-0.5">Latitude</label>
+            <input id="inputPlaceLat" type="number" step="any" required class="w-full font-mono-num bg-zinc-900 border border-zinc-700 rounded-lg px-2 py-1 text-xs text-zinc-200 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-[10px] uppercase text-zinc-400 mb-0.5">Longitude</label>
+            <input id="inputPlaceLng" type="number" step="any" required class="w-full font-mono-num bg-zinc-900 border border-zinc-700 rounded-lg px-2 py-1 text-xs text-zinc-200 focus:outline-none" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-[10px] uppercase text-zinc-400 mb-0.5">Notes (Optional)</label>
+          <textarea id="inputPlaceNotes" rows="2" placeholder="Field observations, elevation, landmarks..." class="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500"></textarea>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-1">
+          <button type="button" id="btnCancelAddModal" class="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs text-zinc-300">Cancel</button>
+          <button type="submit" class="px-4 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-bold text-xs shadow">Save Place</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- PLACES LIST & PORTABILITY DRAWER -->
+    <div id="dataModal" class="hidden fixed inset-0 z-40 bg-black/75 backdrop-blur-xs flex items-center justify-center p-3">
+      <div class="w-full max-w-md bg-zinc-950 border border-zinc-700 rounded-xl p-3.5 shadow-2xl flex flex-col max-h-[82vh]">
+        <div class="flex items-center justify-between border-b border-zinc-800 pb-2 shrink-0">
+          <h2 class="text-sm font-bold text-white">Saved Places & Data</h2>
+          <button type="button" id="btnCloseDataModal" class="p-1 text-zinc-400 hover:text-white">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <!-- Export / Import Controls -->
+        <div class="flex items-center gap-2 py-2 border-b border-zinc-800 shrink-0">
+          <button id="btnExportJson" type="button" class="flex-1 py-1.5 px-2 rounded bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-medium text-sky-400">Export JSON</button>
+          <label class="flex-1 py-1.5 px-2 rounded bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-medium text-emerald-400 text-center cursor-pointer">
+            Import JSON
+            <input id="inputImportJson" type="file" accept=".json,application/json" class="hidden" />
+          </label>
+          <button id="btnClearAll" type="button" class="py-1.5 px-2.5 rounded bg-red-950/60 hover:bg-red-900 border border-red-800/60 text-xs font-medium text-red-300">Clear</button>
+        </div>
+
+        <!-- Saved Places List -->
+        <div id="savedPlacesList" class="flex-1 overflow-y-auto divide-y divide-zinc-800/80 my-1">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+    </div>
+
+    <!-- SIMULATE GPS MODAL -->
+    <div id="simGpsModal" class="hidden fixed inset-0 z-40 bg-black/75 backdrop-blur-xs flex items-center justify-center p-3">
+      <form id="simGpsForm" class="w-full max-w-xs bg-zinc-950 border border-zinc-700 rounded-xl p-3.5 shadow-2xl space-y-2.5">
+        <div class="flex items-center justify-between border-b border-zinc-800 pb-1.5">
+          <h3 class="text-xs font-bold text-sky-400 uppercase tracking-wider">Manual / Simulated GPS</h3>
+          <button type="button" id="btnCloseSimModal" class="text-zinc-400 hover:text-white text-sm">✕</button>
+        </div>
+        <p class="text-[11px] text-zinc-400 leading-snug">Useful on desktop browsers without GPS hardware or to test relative distance & bearing.</p>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[10px] text-zinc-400">Latitude</label>
+            <input id="simLat" type="number" step="any" required class="w-full font-mono-num bg-zinc-900 border border-zinc-700 rounded px-2 py-1 text-xs text-white" />
+          </div>
+          <div>
+            <label class="block text-[10px] text-zinc-400">Longitude</label>
+            <input id="simLng" type="number" step="any" required class="w-full font-mono-num bg-zinc-900 border border-zinc-700 rounded px-2 py-1 text-xs text-white" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-[10px] text-zinc-400">Simulated Accuracy (meters)</label>
+          <input id="simAcc" type="number" step="0.5" min="1" max="500" value="4.5" required class="w-full font-mono-num bg-zinc-900 border border-zinc-700 rounded px-2 py-1 text-xs text-white" />
+        </div>
+        <div class="flex items-center justify-between pt-1 gap-2">
+          <button type="button" id="btnResumeRealGps" class="px-2.5 py-1.5 rounded bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[11px] text-zinc-300">Use Real GPS</button>
+          <button type="submit" class="px-3 py-1.5 rounded bg-sky-500 hover:bg-sky-400 text-zinc-950 font-bold text-xs">Set Position</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- NON-INTRUSIVE TOAST NOTIFICATION -->
+    <div id="toastBanner" class="pointer-events-none fixed top-14 left-1/2 -translate-x-1/2 z-50 px-3 py-1.5 rounded-full bg-zinc-900/95 border border-zinc-700 text-xs font-medium text-white shadow-xl opacity-0 transition-opacity duration-200"></div>
+  </main>
+
+  <script>
+    /**
+     * GPS Field Radar & Place Plotter
+     * Single-file spatial tracker with live accuracy HUD, pure-black relative radar view,
+     * click-anywhere plotting, live vector distance/bearing, and OSM basemap toggle.
+     */
+    (function () {
+      const STORAGE_KEY = 'gps_field_radar_places_v1';
+
+      // Application State
+      const state = {
+        places: [],
+        selectedPlaceId: null,
+        userPos: null, // { lat, lng, accuracy, heading, speed, timestamp, isSimulated }
+        isMapVisible: false,
+        hasCenteredInitial: false,
+        watchId: null,
+        isSimulatedMode: false,
+        pendingAddSource: 'gps', // 'gps' | 'click'
+        pendingSavedAccuracy: null,
+        confirmClearArmed: false
+      };
+
+      // DOM Elements
+      const el = {
+        gpsStatusBadge: document.getElementById('gpsStatusBadge'),
+        gpsDot: document.getElementById('gpsDot'),
+        gpsAccuracyText: document.getElementById('gpsAccuracyText'),
+        gpsCoordsText: document.getElementById('gpsCoordsText'),
+        gpsMetaText: document.getElementById('gpsMetaText'),
+        btnGpsAccPill: document.getElementById('btnGpsAccPill'),
+        btnToggleMap: document.getElementById('btnToggleMap'),
+        toggleMapLabel: document.getElementById('toggleMapLabel'),
+        scaleReadout: document.getElementById('scaleReadout'),
+        placeCountBadge: document.getElementById('placeCountBadge'),
+
+        // Controls
+        btnAddCurrentGps: document.getElementById('btnAddCurrentGps'),
+        btnCenterMe: document.getElementById('btnCenterMe'),
+        btnZoomIn: document.getElementById('btnZoomIn'),
+        btnZoomOut: document.getElementById('btnZoomOut'),
+        btnFitAll: document.getElementById('btnFitAll'),
+        btnSimGps: document.getElementById('btnSimGps'),
+        btnDataMenu: document.getElementById('btnDataMenu'),
+
+        // Add Place Modal
+        addPlaceModal: document.getElementById('addPlaceModal'),
+        addPlaceForm: document.getElementById('addPlaceForm'),
+        addModalTitle: document.getElementById('addModalTitle'),
+        addModalSubtitle: document.getElementById('addModalSubtitle'),
+        inputPlaceName: document.getElementById('inputPlaceName'),
+        inputPlaceColor: document.getElementById('inputPlaceColor'),
+        inputPlaceLat: document.getElementById('inputPlaceLat'),
+        inputPlaceLng: document.getElementById('inputPlaceLng'),
+        inputPlaceNotes: document.getElementById('inputPlaceNotes'),
+        btnCloseAddModal: document.getElementById('btnCloseAddModal'),
+        btnCancelAddModal: document.getElementById('btnCancelAddModal'),
+
+        // Detail / Edit Drawer
+        placeDetailDrawer: document.getElementById('placeDetailDrawer'),
+        detailViewMode: document.getElementById('detailViewMode'),
+        detailEditForm: document.getElementById('detailEditForm'),
+        detailColorDot: document.getElementById('detailColorDot'),
+        detailName: document.getElementById('detailName'),
+        detailTagBadge: document.getElementById('detailTagBadge'),
+        detailCoords: document.getElementById('detailCoords'),
+        detailDistance: document.getElementById('detailDistance'),
+        detailBearing: document.getElementById('detailBearing'),
+        detailAccuracy: document.getElementById('detailAccuracy'),
+        detailNotes: document.getElementById('detailNotes'),
+        detailTimestamp: document.getElementById('detailTimestamp'),
+        btnCloseDetail: document.getElementById('btnCloseDetail'),
+        btnEditPlace: document.getElementById('btnEditPlace'),
+        btnDeletePlace: document.getElementById('btnDeletePlace'),
+        btnCancelEdit: document.getElementById('btnCancelEdit'),
+        editName: document.getElementById('editName'),
+        editColor: document.getElementById('editColor'),
+        editLat: document.getElementById('editLat'),
+        editLng: document.getElementById('editLng'),
+        editNotes: document.getElementById('editNotes'),
+
+        // Data Modal
+        dataModal: document.getElementById('dataModal'),
+        btnCloseDataModal: document.getElementById('btnCloseDataModal'),
+        btnExportJson: document.getElementById('btnExportJson'),
+        inputImportJson: document.getElementById('inputImportJson'),
+        btnClearAll: document.getElementById('btnClearAll'),
+        savedPlacesList: document.getElementById('savedPlacesList'),
+
+        // Sim GPS Modal
+        simGpsModal: document.getElementById('simGpsModal'),
+        simGpsForm: document.getElementById('simGpsForm'),
+        btnCloseSimModal: document.getElementById('btnCloseSimModal'),
+        btnResumeRealGps: document.getElementById('btnResumeRealGps'),
+        simLat: document.getElementById('simLat'),
+        simLng: document.getElementById('simLng'),
+        simAcc: document.getElementById('simAcc'),
+
+        toastBanner: document.getElementById('toastBanner')
+      };
+
+      // Toast helper
+      let toastTimer = null;
+      function showToast(msg) {
+        el.toastBanner.textContent = msg;
+        el.toastBanner.style.opacity = '1';
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          el.toastBanner.style.opacity = '0';
+        }, 2400);
+      }
+
+      // Load & Save LocalStorage
+      function loadPlaces() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) state.places = parsed;
+          }
+        } catch (err) {
+          console.error('Failed to load saved places:', err);
+        }
+      }
+
+      function savePlaces() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state.places));
+        } catch (err) {
+          console.error('Failed to save places:', err);
+        }
+        el.placeCountBadge.textContent = state.places.length;
+      }
+
+      // Geodesic Math: Haversine Distance (meters) & Initial Bearing (degrees 0-360)
+      function calcDistanceMeters(lat1, lon1, lat2, lon2) {
+        const R = 6371000;
+        const toRad = (deg) => (deg * Math.PI) / 180;
+        const dLat = toRad(lat2 - lat1);
+        const dLon = toRad(lon2 - lon1);
+        const a =
+          Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+          Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+          Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        return R * c;
+      }
+
+      function calcBearingDegrees(lat1, lon1, lat2, lon2) {
+        const toRad = (deg) => (deg * Math.PI) / 180;
+        const toDeg = (rad) => (rad * 180) / Math.PI;
+        const y = Math.sin(toRad(lon2 - lon1)) * Math.cos(toRad(lat2));
+        const x =
+          Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
+          Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(toRad(lon2 - lon1));
+        return (toDeg(Math.atan2(y, x)) + 360) % 360;
+      }
+
+      function bearingToCardinal(deg) {
+        const dirs = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+        const idx = Math.round(deg / 22.5) % 16;
+        return dirs[idx];
+      }
+
+      function formatDistance(meters) {
+        if (meters < 1000) return `${meters.toFixed(1)} m`;
+        return `${(meters / 1000).toFixed(2)} km`;
+      }
+
+      // Initialize Leaflet Map (Pure Black Background by default, OSM tile layer toggled on demand)
+      const defaultCenter = [-6.2946, 106.9896]; // Default fallback coordinates
+      const map = L.map('map', {
+        center: defaultCenter,
+        zoom: 18,
+        maxZoom: 22,
+        minZoom: 2,
+        zoomControl: false,
+        attributionControl: true
+      });
+
+      const osmLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxNativeZoom: 19,
+        maxZoom: 22,
+        attribution: '© OpenStreetMap'
+      });
+
+      // Layer groups for clean vector & marker management
+      const radarRingsGroup = L.layerGroup().addTo(map);
+      const vectorLineGroup = L.layerGroup().addTo(map);
+      const placesLayerGroup = L.layerGroup().addTo(map);
+      const userLayerGroup = L.layerGroup().addTo(map);
+
+      let userAccuracyCircle = null;
+      let userDotMarker = null;
+      const placeMarkersMap = new Map();
+
+      // Update Scale Readout on Zoom
+      map.on('zoomend', () => {
+        el.scaleReadout.textContent = `Zoom: ${map.getZoom()}`;
+      });
+
+      // Render User Live Position, Accuracy Circle & Radar Range Rings
+      function renderUserLocation() {
+        if (!state.userPos) return;
+        const { lat, lng, accuracy } = state.userPos;
+        const latLng = [lat, lng];
+
+        // Accuracy circle
+        if (!userAccuracyCircle) {
+          userAccuracyCircle = L.circle(latLng, {
+            radius: accuracy,
+            color: '#38bdf8',
+            weight: 1,
+            opacity: 0.45,
+            fillColor: '#38bdf8',
+            fillOpacity: 0.1,
+            interactive: false
+          }).addTo(userLayerGroup);
+        } else {
+          userAccuracyCircle.setLatLng(latLng);
+          userAccuracyCircle.setRadius(accuracy);
+        }
+
+        // Pulsing cyan core dot
+        if (!userDotMarker) {
+          const icon = L.divIcon({
+            className: '',
+            html: `<div class="relative w-6 h-6"><div class="gps-pulse"></div><div class="gps-core"></div></div>`,
+            iconSize: [24, 24],
+            iconAnchor: [12, 12]
+          });
+          userDotMarker = L.marker(latLng, { icon, interactive: false, zIndexOffset: 1000 }).addTo(userLayerGroup);
+        } else {
+          userDotMarker.setLatLng(latLng);
+        }
+
+        // Subtle radar range rings (10m, 50m, 100m, 250m) centered on user when in black mode
+        radarRingsGroup.clearLayers();
+        if (!state.isMapVisible) {
+          [10, 50, 100, 250].forEach((radiusM) => {
+            L.circle(latLng, {
+              radius: radiusM,
+              color: '#27272a',
+              weight: 1,
+              dashArray: '3, 5',
+              fill: false,
+              interactive: false
+            }).addTo(radarRingsGroup);
+          });
+        }
+
+        // Auto-center once when first GPS lock arrives
+        if (!state.hasCenteredInitial) {
+          state.hasCenteredInitial = true;
+          map.setView(latLng, 19);
+        }
+
+        updateVectorLineAndDetail();
+      }
+
+      // Render All Saved Places as Dots on the Canvas/Map
+      function renderAllPlaces() {
+        placesLayerGroup.clearLayers();
+        placeMarkersMap.clear();
+
+        state.places.forEach((place) => {
+          const isSelected = place.id === state.selectedPlaceId;
+          const color = place.color || '#f59e0b';
+          const icon = L.divIcon({
+            className: '',
+            html: `
+              <div class="place-marker-wrap ${isSelected ? 'selected' : ''}">
+                <div class="place-dot" style="background-color: ${color}; box-shadow: 0 0 8px ${color}88;"></div>
+                <div class="place-label">${escapeHtml(place.name)}</div>
+              </div>
+            `,
+            iconSize: [24, 24],
+            iconAnchor: [12, 12]
+          });
+
+          const marker = L.marker([place.lat, place.lng], {
+            icon,
+            zIndexOffset: isSelected ? 900 : 500
+          });
+
+          marker.on('click', (e) => {
+            L.DomEvent.stopPropagation(e);
+            selectPlace(place.id);
+          });
+
+          marker.addTo(placesLayerGroup);
+          placeMarkersMap.set(place.id, marker);
+        });
+
+        updateVectorLineAndDetail();
+      }
+
+      // Draw Dashed Vector Line & Live Distance/Bearing from Current GPS to Selected Place
+      function updateVectorLineAndDetail() {
+        vectorLineGroup.clearLayers();
+        if (!state.selectedPlaceId) return;
+
+        const place = state.places.find((p) => p.id === state.selectedPlaceId);
+        if (!place) {
+          closePlaceDetail();
+          return;
+        }
+
+        if (state.userPos) {
+          const dist = calcDistanceMeters(state.userPos.lat, state.userPos.lng, place.lat, place.lng);
+          const bearing = calcBearingDegrees(state.userPos.lat, state.userPos.lng, place.lat, place.lng);
+          const cardinal = bearingToCardinal(bearing);
+
+          el.detailDistance.textContent = formatDistance(dist);
+          el.detailBearing.textContent = `${Math.round(bearing)}° (${cardinal})`;
+
+          // Visual dashed vector line from current GPS to selected place
+          L.polyline(
+            [
+              [state.userPos.lat, state.userPos.lng],
+              [place.lat, place.lng]
+            ],
+            {
+              color: '#38bdf8',
+              weight: 2,
+              dashArray: '5, 6',
+              opacity: 0.85,
+              interactive: false
+            }
+          ).addTo(vectorLineGroup);
+        } else {
+          el.detailDistance.textContent = 'No GPS';
+          el.detailBearing.textContent = '--°';
+        }
+      }
+
+      // Select Place & Open Detail Drawer
+      function selectPlace(id) {
+        state.selectedPlaceId = id;
+        const place = state.places.find((p) => p.id === id);
+        if (!place) return;
+
+        el.detailViewMode.classList.remove('hidden');
+        el.detailEditForm.classList.add('hidden');
+        el.placeDetailDrawer.classList.remove('hidden');
+        el.bottomActionBar.classList.add('hidden');
+
+        el.detailColorDot.style.backgroundColor = place.color || '#f59e0b';
+        el.detailName.textContent = place.name;
+        el.detailTagBadge.textContent = place.source === 'click' ? 'Plotted' : 'GPS Fix';
+        el.detailCoords.textContent = `${place.lat.toFixed(6)}, ${place.lng.toFixed(6)}`;
+        el.detailAccuracy.textContent = place.accuracy ? `±${place.accuracy.toFixed(1)} m` : 'Manual';
+
+        if (place.notes && place.notes.trim()) {
+          el.detailNotes.textContent = place.notes;
+          el.detailNotes.classList.remove('hidden');
+        } else {
+          el.detailNotes.classList.add('hidden');
+        }
+
+        const dateStr = place.createdAt ? new Date(place.createdAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : '';
+        el.detailTimestamp.textContent = dateStr ? `Recorded: ${dateStr}` : '';
+
+        renderAllPlaces();
+      }
+
+      function closePlaceDetail() {
+        state.selectedPlaceId = null;
+        el.placeDetailDrawer.classList.add('hidden');
+        el.bottomActionBar.classList.remove('hidden');
+        renderAllPlaces();
+      }
+
+      // Update Top GPS Accuracy HUD
+      function updateGpsHud() {
+        if (!state.userPos) return;
+        const { lat, lng, accuracy, isSimulated } = state.userPos;
+        const accRounded = accuracy < 10 ? accuracy.toFixed(1) : Math.round(accuracy);
+
+        el.gpsAccuracyText.textContent = `±${accRounded}m`;
+        el.btnGpsAccPill.textContent = `±${accRounded}m`;
+        el.gpsCoordsText.textContent = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+        el.gpsMetaText.textContent = isSimulated
+          ? 'Simulated GPS active · Tap map to plot'
+          : accuracy <= 10
+          ? 'High precision lock · Ready to record'
+          : 'Waiting for tighter GPS accuracy...';
+
+        // Color code accuracy badge: Green <= 10m, Amber <= 30m, Red > 30m
+        el.gpsDot.classList.remove('bg-emerald-400', 'bg-amber-500', 'bg-red-500', 'animate-pulse');
+        el.gpsAccuracyText.classList.remove('text-emerald-400', 'text-amber-400', 'text-red-400');
+
+        if (accuracy <= 10) {
+          el.gpsDot.classList.add('bg-emerald-400');
+          el.gpsAccuracyText.classList.add('text-emerald-400');
+        } else if (accuracy <= 30) {
+          el.gpsDot.classList.add('bg-amber-500', 'animate-pulse');
+          el.gpsAccuracyText.classList.add('text-amber-400');
+        } else {
+          el.gpsDot.classList.add('bg-red-500', 'animate-pulse');
+          el.gpsAccuracyText.classList.add('text-red-400');
+        }
+      }
+
+      // Start Continuous GPS Tracking
+      function startGpsWatch() {
+        if (!('geolocation' in navigator)) {
+          el.gpsAccuracyText.textContent = 'NO GPS';
+          el.gpsCoordsText.textContent = 'Geolocation unsupported';
+          return;
+        }
+        if (state.watchId !== null) {
+          navigator.geolocation.clearWatch(state.watchId);
+        }
+        state.isSimulatedMode = false;
+        state.watchId = navigator.geolocation.watchPosition(
+          (pos) => {
+            if (state.isSimulatedMode) return;
+            state.userPos = {
+              lat: pos.coords.latitude,
+              lng: pos.coords.longitude,
+              accuracy: pos.coords.accuracy || 15,
+              heading: pos.coords.heading,
+              speed: pos.coords.speed,
+              timestamp: pos.timestamp,
+              isSimulated: false
+            };
+            updateGpsHud();
+            renderUserLocation();
+          },
+          (err) => {
+            if (state.isSimulatedMode) return;
+            el.gpsAccuracyText.textContent = 'ERR';
+            el.gpsCoordsText.textContent = err.message || 'GPS signal unavailable';
+            el.gpsMetaText.textContent = 'Use "Sim GPS" or tap anywhere to plot';
+          },
+          {
+            enableHighAccuracy: true,
+            maximumAge: 0,
+            timeout: 15000
+          }
+        );
+      }
+
+      // Open Add Place Modal (from Current GPS or Click on Black Screen/Map)
+      function openAddModal({ lat, lng, accuracy, source }) {
+        state.pendingAddSource = source;
+        state.pendingSavedAccuracy = accuracy;
+
+        el.inputPlaceName.value = `Place #${state.places.length + 1}`;
+        el.inputPlaceNotes.value = '';
+        el.inputPlaceLat.value = lat.toFixed(6);
+        el.inputPlaceLng.value = lng.toFixed(6);
+
+        if (source === 'gps') {
+          el.addModalTitle.textContent = 'Add Place at Current GPS';
+          el.addModalSubtitle.textContent = accuracy
+            ? `Locked GPS Accuracy: ±${accuracy.toFixed(1)}m`
+            : 'Using current position';
+          el.addModalSubtitle.className = 'font-mono-num text-[10px] text-emerald-400';
+        } else {
+          el.addModalTitle.textContent = 'Add Plotted Place';
+          el.addModalSubtitle.textContent = 'From clicked canvas coordinate';
+          el.addModalSubtitle.className = 'font-mono-num text-[10px] text-amber-400';
+        }
+
+        el.addPlaceModal.classList.remove('hidden');
+        setTimeout(() => {
+          el.inputPlaceName.focus();
+          el.inputPlaceName.select();
+        }, 50);
+      }
+
+      function closeAddModal() {
+        el.addPlaceModal.classList.add('hidden');
+      }
+
+      // Click Anywhere on Black Screen / Map to Add New Place
+      map.on('click', (e) => {
+        // If detail drawer is open, close it first on background click
+        if (state.selectedPlaceId) {
+          closePlaceDetail();
+          return;
+        }
+        openAddModal({
+          lat: e.latlng.lat,
+          lng: e.latlng.lng,
+          accuracy: null,
+          source: 'click'
+        });
+      });
+
+      // Button: "+ Add Current GPS Place"
+      el.btnAddCurrentGps.addEventListener('click', () => {
+        if (!state.userPos) {
+          const center = map.getCenter();
+          showToast('Waiting for GPS lock — using map center');
+          openAddModal({
+            lat: center.lat,
+            lng: center.lng,
+            accuracy: null,
+            source: 'click'
+          });
+          return;
+        }
+        openAddModal({
+          lat: state.userPos.lat,
+          lng: state.userPos.lng,
+          accuracy: state.userPos.accuracy,
+          source: 'gps'
+        });
+      });
+
+      // Submit Add Place Form
+      el.addPlaceForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = el.inputPlaceName.value.trim() || `Place #${state.places.length + 1}`;
+        const lat = parseFloat(el.inputPlaceLat.value);
+        const lng = parseFloat(el.inputPlaceLng.value);
+        const color = el.inputPlaceColor.value;
+        const notes = el.inputPlaceNotes.value.trim();
+
+        if (Number.isNaN(lat) || Number.isNaN(lng)) {
+          showToast('Invalid coordinates');
+          return;
+        }
+
+        const newPlace = {
+          id: 'pl_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          name,
+          lat,
+          lng,
+          color,
+          notes,
+          accuracy: state.pendingSavedAccuracy,
+          source: state.pendingAddSource,
+          createdAt: new Date().toISOString()
+        };
+
+        state.places.push(newPlace);
+        savePlaces();
+        closeAddModal();
+        selectPlace(newPlace.id);
+        showToast(`Saved "${name}"`);
+      });
+
+      el.btnCloseAddModal.addEventListener('click', closeAddModal);
+      el.btnCancelAddModal.addEventListener('click', closeAddModal);
+
+      // Detail Drawer: Edit & Delete Handlers
+      el.btnCloseDetail.addEventListener('click', closePlaceDetail);
+
+      el.btnEditPlace.addEventListener('click', () => {
+        const place = state.places.find((p) => p.id === state.selectedPlaceId);
+        if (!place) return;
+        el.editName.value = place.name;
+        el.editColor.value = place.color || '#f59e0b';
+        el.editLat.value = place.lat;
+        el.editLng.value = place.lng;
+        el.editNotes.value = place.notes || '';
+
+        el.detailViewMode.classList.add('hidden');
+        el.detailEditForm.classList.remove('hidden');
+      });
+
+      el.btnCancelEdit.addEventListener('click', () => {
+        el.detailEditForm.classList.add('hidden');
+        el.detailViewMode.classList.remove('hidden');
+      });
+
+      el.detailEditForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const place = state.places.find((p) => p.id === state.selectedPlaceId);
+        if (!place) return;
+
+        const lat = parseFloat(el.editLat.value);
+        const lng = parseFloat(el.editLng.value);
+        if (Number.isNaN(lat) || Number.isNaN(lng)) return;
+
+        place.name = el.editName.value.trim() || place.name;
+        place.color = el.editColor.value;
+        place.lat = lat;
+        place.lng = lng;
+        place.notes = el.editNotes.value.trim();
+
+        savePlaces();
+        selectPlace(place.id);
+        showToast('Place updated');
+      });
+
+      let deleteConfirmArmed = false;
+      let deleteConfirmTimer = null;
+      el.btnDeletePlace.addEventListener('click', () => {
+        if (!deleteConfirmArmed) {
+          deleteConfirmArmed = true;
+          el.btnDeletePlace.textContent = 'Confirm Delete?';
+          clearTimeout(deleteConfirmTimer);
+          deleteConfirmTimer = setTimeout(() => {
+            deleteConfirmArmed = false;
+            el.btnDeletePlace.textContent = 'Delete';
+          }, 2500);
+          return;
+        }
+        deleteConfirmArmed = false;
+        el.btnDeletePlace.textContent = 'Delete';
+        state.places = state.places.filter((p) => p.id !== state.selectedPlaceId);
+        savePlaces();
+        closePlaceDetail();
+        showToast('Place deleted');
+      });
+
+      // "Toggle Map" Button (Pure Black Screen <-> OpenStreetMap Basemap)
+      el.btnToggleMap.addEventListener('click', () => {
+        state.isMapVisible = !state.isMapVisible;
+        if (state.isMapVisible) {
+          osmLayer.addTo(map);
+          el.toggleMapLabel.textContent = 'Toggle Map: OSM';
+          el.btnToggleMap.classList.add('border-emerald-500/70', 'bg-emerald-950/40');
+          showToast('OpenStreetMap basemap enabled');
+        } else {
+          map.removeLayer(osmLayer);
+          el.toggleMapLabel.textContent = 'Toggle Map: OFF';
+          el.btnToggleMap.classList.remove('border-emerald-500/70', 'bg-emerald-950/40');
+          showToast('Pure black radar mode');
+        }
+        renderUserLocation();
+      });
+
+      // Map Navigation Controls
+      el.btnCenterMe.addEventListener('click', () => {
+        if (state.userPos) {
+          map.setView([state.userPos.lat, state.userPos.lng], Math.max(map.getZoom(), 18), { animate: true });
+        } else {
+          showToast('Waiting for GPS location...');
+        }
+      });
+
+      el.btnZoomIn.addEventListener('click', () => map.zoomIn());
+      el.btnZoomOut.addEventListener('click', () => map.zoomOut());
+
+      el.btnFitAll.addEventListener('click', () => {
+        const points = state.places.map((p) => [p.lat, p.lng]);
+        if (state.userPos) points.push([state.userPos.lat, state.userPos.lng]);
+        if (points.length === 0) {
+          showToast('No points to fit');
+          return;
+        }
+        if (points.length === 1) {
+          map.setView(points[0], 19);
+        } else {
+          map.fitBounds(L.latLngBounds(points), { padding: [45, 45], maxZoom: 20 });
+        }
+      });
+
+      // Simulate GPS Modal Handlers
+      el.btnSimGps.addEventListener('click', () => {
+        const ref = state.userPos || map.getCenter();
+        el.simLat.value = ref.lat.toFixed(6);
+        el.simLng.value = ref.lng.toFixed(6);
+        el.simAcc.value = state.userPos ? state.userPos.accuracy : 4.5;
+        el.simGpsModal.classList.remove('hidden');
+      });
+
+      el.btnCloseSimModal.addEventListener('click', () => el.simGpsModal.classList.add('hidden'));
+
+      el.simGpsForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const lat = parseFloat(el.simLat.value);
+        const lng = parseFloat(el.simLng.value);
+        const acc = parseFloat(el.simAcc.value) || 5;
+        if (Number.isNaN(lat) || Number.isNaN(lng)) return;
+
+        state.isSimulatedMode = true;
+        state.userPos = {
+          lat,
+          lng,
+          accuracy: acc,
+          heading: null,
+          speed: 0,
+          timestamp: Date.now(),
+          isSimulated: true
+        };
+        updateGpsHud();
+        renderUserLocation();
+        map.setView([lat, lng], Math.max(map.getZoom(), 18));
+        el.simGpsModal.classList.add('hidden');
+        showToast('Simulated GPS position set');
+      });
+
+      el.btnResumeRealGps.addEventListener('click', () => {
+        el.simGpsModal.classList.add('hidden');
+        startGpsWatch();
+        showToast('Resumed live device GPS');
+      });
+
+      // Data List & Export/Import Modal
+      function renderPlacesListModal() {
+        if (state.places.length === 0) {
+          el.savedPlacesList.innerHTML = `<div class="py-6 text-center text-xs text-zinc-500">No saved places yet.<br/>Tap "+ Add Current GPS Place" or click anywhere on the screen.</div>`;
+          return;
+        }
+        el.savedPlacesList.innerHTML = state.places
+          .map((p) => {
+            let distStr = '';
+            if (state.userPos) {
+              const d = calcDistanceMeters(state.userPos.lat, state.userPos.lng, p.lat, p.lng);
+              const b = calcBearingDegrees(state.userPos.lat, state.userPos.lng, p.lat, p.lng);
+              distStr = `${formatDistance(d)} · ${bearingToCardinal(b)}`;
+            }
+            return `
+              <div class="py-2 flex items-center justify-between gap-2 hover:bg-zinc-900/70 px-1.5 rounded cursor-pointer" data-place-id="${p.id}">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full shrink-0" style="background:${p.color || '#f59e0b'}"></span>
+                    <span class="text-xs font-semibold text-zinc-100 truncate">${escapeHtml(p.name)}</span>
+                  </div>
+                  <div class="font-mono-num text-[10px] text-zinc-500">${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}</div>
+                </div>
+                <div class="text-right shrink-0">
+                  <div class="font-mono-num text-[11px] font-semibold text-sky-400">${distStr}</div>
+                  <div class="font-mono-num text-[9px] text-zinc-500">${p.accuracy ? `±${p.accuracy.toFixed(1)}m` : 'Plotted'}</div>
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+
+        el.savedPlacesList.querySelectorAll('[data-place-id]').forEach((row) => {
+          row.addEventListener('click', () => {
+            const id = row.getAttribute('data-place-id');
+            const place = state.places.find((p) => p.id === id);
+            el.dataModal.classList.add('hidden');
+            if (place) {
+              map.setView([place.lat, place.lng], Math.max(map.getZoom(), 18));
+              selectPlace(place.id);
+            }
+          });
+        });
+      }
+
+      el.btnDataMenu.addEventListener('click', () => {
+        renderPlacesListModal();
+        el.dataModal.classList.remove('hidden');
+      });
+
+      el.btnCloseDataModal.addEventListener('click', () => el.dataModal.classList.add('hidden'));
+
+      el.btnExportJson.addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(state.places, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `gps-places-${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('Exported places JSON');
+      });
+
+      el.inputImportJson.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            const imported = JSON.parse(ev.target.result);
+            if (!Array.isArray(imported)) throw new Error('Invalid format');
+            const valid = imported.filter((item) => typeof item.lat === 'number' && typeof item.lng === 'number');
+            state.places = [...state.places, ...valid];
+            savePlaces();
+            renderAllPlaces();
+            renderPlacesListModal();
+            showToast(`Imported ${valid.length} places`);
+          } catch (err) {
+            showToast('Invalid JSON file');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      let clearTimer = null;
+      el.btnClearAll.addEventListener('click', () => {
+        if (!state.confirmClearArmed) {
+          state.confirmClearArmed = true;
+          el.btnClearAll.textContent = 'Confirm?';
+          clearTimeout(clearTimer);
+          clearTimer = setTimeout(() => {
+            state.confirmClearArmed = false;
+            el.btnClearAll.textContent = 'Clear';
+          }, 2500);
+          return;
+        }
+        state.confirmClearArmed = false;
+        el.btnClearAll.textContent = 'Clear';
+        state.places = [];
+        savePlaces();
+        closePlaceDetail();
+        renderPlacesListModal();
+        showToast('All places cleared');
+      });
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      // Boot Application
+      loadPlaces();
+      el.placeCountBadge.textContent = state.places.length;
+      renderAllPlaces();
+      startGpsWatch();
+    })();
+  </script>
+</body>
+</html>

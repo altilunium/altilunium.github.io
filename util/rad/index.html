@@ -45,6 +45,18 @@
       background: #000000 !important;
       font-family: 'Inter', sans-serif !important;
     }
+    .leaflet-tile-pane {
+      z-index: 2 !important;
+    }
+    .leaflet-overlay-pane {
+      z-index: 4 !important;
+    }
+    .leaflet-marker-pane {
+      z-index: 6 !important;
+    }
+    .leaflet-tooltip-pane {
+      z-index: 7 !important;
+    }
     /* Hide default leaflet attribution clutter or style compactly */
     .leaflet-control-attribution {
       background: rgba(0, 0, 0, 0.7) !important;
@@ -64,10 +76,10 @@
       position: absolute;
       top: 50%;
       left: 50%;
-      width: 22px;
-      height: 22px;
+      width: 24px;
+      height: 24px;
       border-radius: 9999px;
-      background: rgba(56, 189, 248, 0.45);
+      background: rgba(56, 189, 248, 0.55);
       animation: pulse-ring 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
       pointer-events: none;
     }
@@ -76,48 +88,56 @@
       top: 50%;
       left: 50%;
       transform: translate(-50%, -50%);
-      width: 12px;
-      height: 12px;
+      width: 14px;
+      height: 14px;
       border-radius: 9999px;
       background: #38bdf8;
       border: 2px solid #ffffff;
-      box-shadow: 0 0 10px #38bdf8;
+      box-shadow: 0 0 12px #38bdf8, 0 0 22px rgba(56, 189, 248, 0.8);
     }
     /* Saved Place Dot Marker */
+    .place-marker-icon {
+      background: transparent !important;
+      border: none !important;
+      overflow: visible !important;
+    }
     .place-marker-wrap {
       position: relative;
+      width: 24px;
+      height: 24px;
       display: flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
     }
     .place-dot {
-      width: 12px;
-      height: 12px;
+      width: 14px;
+      height: 14px;
       border-radius: 9999px;
-      border: 1.5px solid #000000;
+      border: 2px solid #ffffff;
       transition: transform 0.15s ease, box-shadow 0.15s ease;
     }
     .place-marker-wrap:hover .place-dot,
     .place-marker-wrap.selected .place-dot {
-      transform: scale(1.45);
+      transform: scale(1.4);
       border-color: #ffffff;
     }
     .place-label {
       position: absolute;
-      top: 14px;
+      top: 20px;
       left: 50%;
       transform: translateX(-50%);
       white-space: nowrap;
-      font-size: 10px;
-      font-weight: 600;
-      padding: 1px 4px;
-      border-radius: 3px;
-      background: rgba(0, 0, 0, 0.78);
-      color: #e5e7eb;
-      border: 1px solid rgba(255, 255, 255, 0.14);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: rgba(9, 9, 11, 0.92);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
       pointer-events: none;
-      max-width: 110px;
+      max-width: 130px;
       overflow: hidden;
       text-overflow: ellipsis;
     }
@@ -586,8 +606,9 @@
       const osmLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxNativeZoom: 19,
         maxZoom: 22,
+        opacity: 0,
         attribution: '© OpenStreetMap'
-      });
+      }).addTo(map);
 
       // Layer groups for clean vector & marker management
       const radarRingsGroup = L.layerGroup().addTo(map);
@@ -615,10 +636,10 @@
           userAccuracyCircle = L.circle(latLng, {
             radius: accuracy,
             color: '#38bdf8',
-            weight: 1,
-            opacity: 0.45,
+            weight: 1.5,
+            opacity: 0.6,
             fillColor: '#38bdf8',
-            fillOpacity: 0.1,
+            fillOpacity: 0.14,
             interactive: false
           }).addTo(userLayerGroup);
         } else {
@@ -629,7 +650,7 @@
         // Pulsing cyan core dot
         if (!userDotMarker) {
           const icon = L.divIcon({
-            className: '',
+            className: 'place-marker-icon',
             html: `<div class="relative w-6 h-6"><div class="gps-pulse"></div><div class="gps-core"></div></div>`,
             iconSize: [24, 24],
             iconAnchor: [12, 12]
@@ -645,9 +666,9 @@
           [10, 50, 100, 250].forEach((radiusM) => {
             L.circle(latLng, {
               radius: radiusM,
-              color: '#27272a',
+              color: '#3f3f46',
               weight: 1,
-              dashArray: '3, 5',
+              dashArray: '4, 6',
               fill: false,
               interactive: false
             }).addTo(radarRingsGroup);
@@ -669,13 +690,17 @@
         placeMarkersMap.clear();
 
         state.places.forEach((place) => {
+          const lat = Number(place.lat);
+          const lng = Number(place.lng);
+          if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
           const isSelected = place.id === state.selectedPlaceId;
-          const color = place.color || '#f59e0b';
+          const color = place.color || '#00ff88';
           const icon = L.divIcon({
-            className: '',
+            className: 'place-marker-icon',
             html: `
               <div class="place-marker-wrap ${isSelected ? 'selected' : ''}">
-                <div class="place-dot" style="background-color: ${color}; box-shadow: 0 0 8px ${color}88;"></div>
+                <div class="place-dot" style="background-color: ${color}; box-shadow: 0 0 10px ${color}, 0 0 20px ${color}aa;"></div>
                 <div class="place-label">${escapeHtml(place.name)}</div>
               </div>
             `,
@@ -683,7 +708,7 @@
             iconAnchor: [12, 12]
           });
 
-          const marker = L.marker([place.lat, place.lng], {
+          const marker = L.marker([lat, lng], {
             icon,
             zIndexOffset: isSelected ? 900 : 500
           });
@@ -1018,17 +1043,18 @@
       el.btnToggleMap.addEventListener('click', () => {
         state.isMapVisible = !state.isMapVisible;
         if (state.isMapVisible) {
-          osmLayer.addTo(map);
+          osmLayer.setOpacity(1);
           el.toggleMapLabel.textContent = 'Toggle Map: OSM';
           el.btnToggleMap.classList.add('border-emerald-500/70', 'bg-emerald-950/40');
           showToast('OpenStreetMap basemap enabled');
         } else {
-          map.removeLayer(osmLayer);
+          osmLayer.setOpacity(0);
           el.toggleMapLabel.textContent = 'Toggle Map: OFF';
           el.btnToggleMap.classList.remove('border-emerald-500/70', 'bg-emerald-950/40');
           showToast('Pure black radar mode');
         }
         renderUserLocation();
+        renderAllPlaces();
       });
 
       // Map Navigation Controls
@@ -1215,6 +1241,12 @@
       // Boot Application
       loadPlaces();
       el.placeCountBadge.textContent = state.places.length;
+      if (state.places.length > 0) {
+        const lastPlace = state.places[state.places.length - 1];
+        if (Number.isFinite(Number(lastPlace.lat)) && Number.isFinite(Number(lastPlace.lng))) {
+          map.setView([Number(lastPlace.lat), Number(lastPlace.lng)], 18);
+        }
+      }
       renderAllPlaces();
       startGpsWatch();
     })();

@@ -261,6 +261,9 @@
   #disc { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
   .zoom-ctrl { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 4px; }
   .zoom-ctrl button { width: 28px; padding: 2px 0; font-size: 14px; line-height: 1.2; background: rgba(255,255,255,0.92); }
+  #shadow-card { display: none; }
+  #shadow-card.open { display: block; }
+  #shadow { display: block; width: 100%; height: auto; }
   @media (max-width: 780px) { #disc-holder { width: min(100%, 360px); } }
 </style>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
@@ -334,6 +337,16 @@
         <span id="status"></span>
       </div>
     </div>
+
+    <div id="shadow-card" class="card">
+      <div class="minimap-head">
+        <span>Shadow simulator (daytime)</span>
+        <label style="font-weight:400;">Object height <input id="obj-h" type="number" min="0.1" step="0.1" value="1" style="width:62px;font-size:12px;"> m</label>
+      </div>
+      <canvas id="shadow"></canvas>
+      <div id="shadow-info" class="info" style="margin-top:4px;"></div>
+    </div>
+
   </div>
 </div>
 
@@ -1158,6 +1171,7 @@ function showIndex(i, exactMs = null) {
   drawDisc();
   drawAltitude();
   drawWorldMap(subMoon, subSun);
+  drawShadow();
 
   {
     const span = S.sunsetNext - S.sunset;
@@ -1391,10 +1405,84 @@ function setupDiscInteraction() {
   document.getElementById("zoom-reset").addEventListener("click", resetView);
 }
 
+// ---------------------------------------------------------------- shadow simulator (daytime)
+const SH_W = 560, SH_H = 170;
+let shadowCtx = null;
+const COMPASS8 = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+const compassName = (deg) => COMPASS8[Math.round(mod(deg, 360) / 45) % 8];
+
+function drawShadow() {
+  const card = document.getElementById("shadow-card");
+  if (!STATE.win || !card) return;
+  const { t, su } = currentMoment();
+  const day = su.alt > 0;
+  if (!shadowCtx) return;
+  card.classList.toggle("open", day);
+  if (!day) { shadowCtx.clearRect(0, 0, SH_W, SH_H); return; }
+
+  let h = parseFloat(document.getElementById("obj-h").value);
+  if (!(h > 0)) h = 1;
+  const alt = su.alt, altRad = alt * DEG;
+  const lowSun = alt < 0.5;                       // shadow effectively unbounded
+  const ratio = 1 / Math.tan(altRad);             // shadow length per 1 unit of object height
+  const L = lowSun ? Infinity : h * ratio;        // shadow length in metres
+
+  const ctx = shadowCtx, W = SH_W, H = SH_H;
+  const groundY = H - 22, baseX = W * 0.36, room = baseX - 10;
+  let scale = (groundY - 16) / h;                 // px per metre
+  if (!lowSun) scale = Math.min(scale, room / L);
+  const stickPx = h * scale;
+  const shadowPx = lowSun ? room : L * scale;
+
+  ctx.clearRect(0, 0, W, H);
+  // ground
+  ctx.strokeStyle = "#8a8a8a"; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(0, groundY); ctx.lineTo(W, groundY); ctx.stroke();
+
+  // sun, dashed ray from sun over the top of the object to the shadow tip
+  const sunR = 110;
+  const sunX = baseX + sunR * Math.cos(altRad), sunY = groundY - sunR * Math.sin(altRad);
+  ctx.beginPath(); ctx.arc(sunX, sunY, 9, 0, 2 * Math.PI);
+  ctx.fillStyle = "#ffc23a"; ctx.fill(); ctx.strokeStyle = "#b07800"; ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.save();
+  ctx.setLineDash([4, 4]); ctx.strokeStyle = "rgba(200,120,0,0.8)"; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.moveTo(sunX, sunY); ctx.lineTo(baseX - shadowPx, groundY); ctx.stroke();
+  ctx.restore();
+
+  // shadow on the ground (points away from the sun)
+  ctx.strokeStyle = "rgba(40,40,40,0.55)"; ctx.lineWidth = 7;
+  ctx.beginPath(); ctx.moveTo(baseX, groundY); ctx.lineTo(baseX - shadowPx, groundY); ctx.stroke();
+
+  // object
+  ctx.strokeStyle = "#222"; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(baseX, groundY); ctx.lineTo(baseX, groundY - stickPx); ctx.stroke();
+  ctx.beginPath(); ctx.arc(baseX, groundY - stickPx, 3.5, 0, 2 * Math.PI);
+  ctx.fillStyle = "#222"; ctx.fill();
+
+  // labels
+  ctx.font = "11px system-ui, sans-serif"; ctx.fillStyle = "#222";
+  ctx.textAlign = "left"; ctx.textBaseline = "middle";
+  ctx.fillText(`object ${h} m`, baseX + 8, groundY - stickPx / 2);
+  ctx.textAlign = "center"; ctx.textBaseline = "top";
+  ctx.fillText(lowSun ? "shadow: very long (sun near horizon)" : `shadow ${L.toFixed(2)} m`,
+               baseX - shadowPx / 2, groundY + 4);
+
+  const shadowBearing = compassName(su.az + 180);
+  document.getElementById("shadow-info").innerHTML =
+    `<strong>Simulated time: ${fmtFull(t, STATE.win.offH)} ${tzLabel(STATE.win.offH)}</strong><br>` +
+    `Sun: alt <strong>${alt.toFixed(2)}&deg;</strong>, az ${su.az.toFixed(1)}&deg; (${compassName(su.az)}) &bull; ` +
+    `shadow points <strong>${shadowBearing} (${mod(su.az + 180, 360).toFixed(1)}&deg;)</strong><br>` +
+    `Object : shadow = <strong>1 : ${lowSun ? "&infin;" : ratio.toFixed(3)}</strong> ` +
+    `(shadow is ${lowSun ? "extremely long" : ratio.toFixed(3) + "&times; the object's height"})<br>` +
+    `For a ${h} m object: shadow ${lowSun ? "&gt; 100 m" : L.toFixed(2) + " m"}`;
+}
+
 function init() {
   discCtx = setupCanvas(document.getElementById("disc"), DISC_SIZE, DISC_SIZE);
   altCtx = setupCanvas(document.getElementById("alt"), ALT_W, ALT_H);
   setupDiscInteraction();
+  shadowCtx = setupCanvas(document.getElementById("shadow"), SH_W, SH_H);
+  document.getElementById("obj-h").addEventListener("input", drawShadow);
 
   const saved = loadSavedCoords();
   if (saved) {

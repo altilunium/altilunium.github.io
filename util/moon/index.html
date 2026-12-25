@@ -17,7 +17,7 @@
   body {
     display: flex;
     flex-direction: column;
-    max-width: 1120px;
+    max-width: 1180px;
     margin: 0 auto;
     padding: 8px 14px;
     gap: 8px;
@@ -37,9 +37,9 @@
     flex: 1;
     min-height: 0;
     display: grid;
-    grid-template-columns: minmax(280px, 1fr) minmax(320px, 1.15fr);
-    gap: 14px;
-    align-items: center;
+    grid-template-columns: minmax(280px, 0.92fr) minmax(350px, 1.25fr);
+    gap: 12px;
+    align-items: stretch;
   }
   .disc-wrap {
     display: flex;
@@ -63,10 +63,11 @@
   .side {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 7px;
     height: 100%;
     justify-content: space-between;
     min-height: 0;
+    overflow-y: auto;
   }
   .card {
     background: #fff;
@@ -75,18 +76,141 @@
     padding: 8px 10px;
   }
   .info {
-    font-size: 12.5px;
-    line-height: 1.45;
+    font-size: 12px;
+    line-height: 1.42;
     margin: 0;
   }
-  .info div + div { margin-top: 2px; }
-  .info a { color: #1f77b4; text-decoration: none; }
-  .info a:hover { text-decoration: underline; }
+  .info-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    padding-bottom: 4px;
+    margin-bottom: 5px;
+    border-bottom: 1px solid #eee;
+  }
+  .stat-section {
+    padding: 4px 0;
+  }
+  .stat-section + .stat-section {
+    border-top: 1px dashed #e6e6e6;
+    margin-top: 3px;
+    padding-top: 5px;
+  }
+  .stat-title {
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-bottom: 2px;
+  }
+  .dot-badge {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+  }
+  .sub-detail {
+    color: #444;
+    font-size: 11.5px;
+    padding-left: 13px;
+  }
+  .progress-track {
+    height: 4px;
+    background: #ececec;
+    border-radius: 2px;
+    overflow: hidden;
+    margin: 3px 0 2px 13px;
+    max-width: 260px;
+  }
+  .progress-fill {
+    height: 100%;
+    border-radius: 2px;
+    transition: width 0.12s ease;
+  }
+  .zenith-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+    padding-top: 5px;
+    border-top: 1px solid #eee;
+    font-size: 11.5px;
+  }
+  .zenith-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .map-toggle-btn {
+    color: #1f77b4;
+    background: #f0f7fc;
+    border: 1px solid #c5e0f5;
+    border-radius: 4px;
+    padding: 3px 8px;
+    font-size: 11.5px;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .map-toggle-btn:hover {
+    background: #e1f0fa;
+  }
+  /* Minimap Panel */
+  #minimap-card {
+    display: none;
+    padding: 7px 9px;
+    background: #fcfdfe;
+    border-color: #cfe2f3;
+  }
+  #minimap-card.open {
+    display: block;
+  }
+  .minimap-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 5px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #333;
+  }
+  .minimap-close {
+    background: #f3f3f3;
+    border: 1px solid #d5d5d5;
+    border-radius: 4px;
+    padding: 1px 7px;
+    font-size: 11px;
+    color: #444;
+    cursor: pointer;
+  }
+  .minimap-close:hover { background: #e8e8e8; }
+  #worldmap {
+    display: block;
+    width: 100%;
+    height: auto;
+    border: 1px solid #d8e2ec;
+    border-radius: 4px;
+    background: #eaf3fa;
+  }
+  .minimap-legend {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 6px;
+    margin-top: 4px;
+    font-size: 11px;
+    color: #444;
+  }
   #alt {
     display: block;
     width: 100%;
     height: auto;
-    max-height: 210px;
+    max-height: 175px;
   }
   .controls {
     display: flex;
@@ -101,9 +225,10 @@
   }
   .row label { font-size: 12px; font-weight: 600; }
   #slider { flex: 1; min-width: 120px; margin: 0; }
-  #coords { flex: 1 1 170px; padding: 4px 6px; font-size: 13px; }
-  #date { padding: 4px 6px; font-size: 13px; }
-  button { padding: 4px 12px; font-size: 13px; cursor: pointer; }
+  #coords { flex: 1 1 170px; padding: 4px 6px; font-size: 13px; border: 1px solid #ccc; border-radius: 4px; }
+  #date { padding: 4px 6px; font-size: 13px; border: 1px solid #ccc; border-radius: 4px; }
+  button { padding: 4px 12px; font-size: 13px; cursor: pointer; border: 1px solid #ccc; border-radius: 4px; background: #f8f8f8; }
+  button:hover { background: #efefef; }
   .footer-line {
     display: flex;
     justify-content: space-between;
@@ -115,7 +240,7 @@
   .hint { color: #666; }
   #status { color: #b22222; font-weight: 500; }
 
-  @media (max-width: 720px) {
+  @media (max-width: 780px) {
     html, body { height: auto; }
     .main { grid-template-columns: 1fr; }
     #disc { max-height: 360px; }
@@ -137,6 +262,16 @@
   <div class="side">
     <div id="info" class="card info"></div>
 
+    <!-- Collapsible Low-Zoom World Zenith Minimap -->
+    <div id="minimap-card" class="card">
+      <div class="minimap-head">
+        <span>Global Zenith Map (Sub-Solar &amp; Sub-Lunar Points)</span>
+        <button id="close-map" class="minimap-close" type="button">Hide Map</button>
+      </div>
+      <canvas id="worldmap"></canvas>
+      <div id="minimap-legend" class="minimap-legend"></div>
+    </div>
+
     <div class="card" style="padding: 6px;">
       <canvas id="alt"></canvas>
     </div>
@@ -151,12 +286,12 @@
         <input id="coords" type="text" value="-6.297336, 106.984598"
                placeholder="Lat, Lon">
         <input id="date" type="date">
-        <button id="recalc">Recalculate</button>
-        <button id="now">Now</button>
+        <button id="recalc" type="button">Recalculate</button>
+        <button id="now" type="button">Now</button>
       </div>
 
       <div class="footer-line">
-        <span class="hint">Paste a coordinate pair. Press Enter or Recalculate to apply.</span>
+        <span class="hint">Paste a coordinate pair or URL. Press Enter or Recalculate to apply.</span>
         <span id="status"></span>
       </div>
     </div>
@@ -176,18 +311,155 @@ const SAMPLE_MIN = 5;            // timeline sampling interval (minutes)
 const MS_MIN = 60000;
 const MS_DAY = 86400000;
 const DEG = Math.PI / 180;
+const EARTH_RADIUS_KM = 6371;
+const SYNODIC_MONTH_DAYS = 29.530588853;
+const DRACONIC_MONTH_DAYS = 27.212220817;
+const NODAL_PERIOD_YEARS = 18.612958;
+const TROPICAL_YEAR_DAYS = 365.242189;
+
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
                 "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 const URL_COORD_RE = /@(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/;
 const NUMBER_RE = /[-+]?\d+(?:\.\d+)?/g;
 
+// Simplified low-zoom world continent & major island polygons [lon, lat] for self-contained vector minimap
+const WORLD_COASTLINES = [
+  // North America
+  [[-168,66],[-162,60],[-152,60],[-141,60],[-130,54],[-124,48],[-124,40],[-117,33],[-110,24],[-105,20],[-92,15],[-84,10],[-79,9],[-83,15],[-88,18],[-90,21],[-97,26],[-97,29],[-89,30],[-83,30],[-81,25],[-80,32],[-75,36],[-70,42],[-64,45],[-55,48],[-60,54],[-65,60],[-78,62],[-82,55],[-92,57],[-95,62],[-85,68],[-96,71],[-115,69],[-135,70],[-156,71],[-168,66]],
+  // Greenland
+  [[-55,60],[-44,60],[-36,66],[-22,70],[-18,77],[-24,82],[-45,83],[-62,81],[-72,77],[-58,74],[-53,68],[-55,60]],
+  // South America
+  [[-78,9],[-75,11],[-62,10],[-51,4],[-48,-1],[-35,-6],[-38,-13],[-41,-22],[-48,-28],[-53,-34],[-58,-38],[-63,-41],[-66,-47],[-68,-54],[-74,-53],[-75,-46],[-72,-36],[-71,-29],[-70,-18],[-76,-14],[-81,-5],[-80,1],[-78,9]],
+  // Europe
+  [[-9,37],[-9,43],[-2,43],[-5,48],[2,51],[8,54],[9,58],[5,61],[11,65],[20,70],[28,71],[40,67],[42,64],[30,60],[24,60],[20,55],[14,54],[10,57],[12,56],[16,56],[18,59],[24,65],[20,63],[14,58],[11,59],[8,58],[7,53],[3,51],[-1,49],[-4,48],[-1,44],[-9,43],[-9,37]],
+  // UK & Ireland
+  [[-6,50],[1,51],[1,53],[-2,56],[-3,58],[-6,58],[-5,55],[-5,52],[-6,50]],
+  [[-10,52],[-6,52],[-6,55],[-9,55],[-10,52]],
+  // Iceland
+  [[-24,64],[-14,64],[-14,66],[-23,66],[-24,64]],
+  // Africa
+  [[-17,15],[-16,21],[-13,27],[-6,35],[3,37],[10,37],[11,33],[20,32],[25,31],[32,31],[34,28],[39,21],[43,12],[51,12],[49,5],[41,-2],[40,-11],[35,-18],[35,-24],[31,-30],[26,-34],[18,-34],[16,-28],[14,-22],[12,-16],[12,-6],[9,1],[9,4],[3,6],[-4,5],[-8,5],[-13,9],[-17,15]],
+  // Madagascar
+  [[44,-25],[47,-25],[50,-16],[49,-12],[46,-16],[44,-21],[44,-25]],
+  // Asia (Mainland)
+  [[27,41],[35,42],[41,41],[40,45],[48,46],[52,42],[53,37],[48,40],[49,45],[39,47],[33,46],[29,41],[26,40],[27,37],[35,36],[36,33],[34,31],[33,28],[35,28],[43,13],[54,17],[59,22],[56,26],[50,29],[48,30],[52,27],[57,25],[62,25],[68,24],[72,21],[77,8],[80,13],[85,19],[90,22],[92,21],[98,16],[99,8],[103,1],[104,7],[102,13],[106,10],[109,12],[108,17],[106,21],[110,21],[114,22],[119,25],[122,31],[120,35],[122,39],[118,39],[121,41],[125,40],[126,35],[129,35],[130,38],[132,43],[137,45],[141,53],[136,55],[140,59],[152,59],[162,56],[160,52],[156,51],[163,59],[172,61],[179,66],[-170,66],[-178,68],[162,70],[140,73],[115,74],[104,77],[86,74],[72,72],[68,69],[58,70],[45,68],[40,67]],
+  // Japan & Taiwan & Philippines
+  [[130,31],[133,33],[137,34],[141,38],[141,41],[145,44],[141,45],[140,42],[137,37],[131,34],[130,31]],
+  [[120,22],[122,22],[122,25],[120,25],[120,22]],
+  [[120,14],[122,13],[124,13],[122,18],[120,18],[120,14]],
+  [[122,7],[126,6],[126,9],[123,9],[122,7]],
+  // Indonesia & New Guinea
+  [[95,5],[99,2],[104,-3],[106,-6],[102,-4],[98,1],[95,5]],
+  [[106,-6],[110,-7],[114,-8],[114,-7],[110,-6],[106,-6]],
+  [[109,1],[112,3],[117,6],[118,1],[116,-3],[111,-3],[109,1]],
+  [[119,-5],[122,-4],[125,1],[121,1],[119,-1],[119,-5]],
+  [[131,-1],[136,-2],[141,-3],[148,-6],[150,-10],[146,-9],[141,-8],[136,-5],[132,-3],[131,-1]],
+  // Australia & Tasmania & New Zealand
+  [[114,-22],[122,-18],[127,-14],[131,-12],[136,-12],[136,-15],[141,-17],[142,-11],[146,-19],[150,-23],[153,-28],[150,-37],[146,-39],[140,-38],[136,-35],[131,-32],[123,-34],[115,-34],[114,-28],[114,-22]],
+  [[145,-41],[148,-41],[148,-43],[145,-43],[145,-41]],
+  [[173,-35],[178,-38],[175,-41],[174,-39],[173,-35]],
+  [[167,-46],[171,-46],[174,-41],[172,-41],[167,-46]],
+  // Antarctica
+  [[-180,-78],[-150,-75],[-120,-74],[-90,-72],[-65,-65],[-58,-64],[-60,-72],[-30,-76],[0,-70],[30,-69],[60,-67],[90,-66],[120,-67],[150,-69],[170,-72],[180,-78],[180,-89],[-180,-89],[-180,-78]]
+];
+
 // ---------------------------------------------------------------- math helpers
 
 function mod(a, m) { return ((a % m) + m) % m; }
 function julianDay(ms) { return ms / MS_DAY + 2440587.5; }
 
+function haversineKm(lat1, lon1, lat2, lon2) {
+  const dLat = (lat2 - lat1) * DEG;
+  const dLon = (lon2 - lon1) * DEG;
+  const a = Math.sin(dLat / 2) ** 2 +
+            Math.cos(lat1 * DEG) * Math.cos(lat2 * DEG) * Math.sin(dLon / 2) ** 2;
+  return 2 * EARTH_RADIUS_KM * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+
 // ---------------------------------------------------------------- astronomy
+
+function sunEquatorial(ms) {
+  const jd = julianDay(ms);
+  const n = jd - 2451545.0;
+  const meanLongDeg = mod(280.460 + 0.9856474 * n, 360);
+  const meanAnomDeg = mod(357.528 + 0.9856003 * n, 360);
+  const meanAnom = DEG * meanAnomDeg;
+  const eclLongDeg = mod(meanLongDeg + 1.915 * Math.sin(meanAnom) + 0.020 * Math.sin(2 * meanAnom), 360);
+  const eclLong = DEG * eclLongDeg;
+  const obl = DEG * (23.439 - 0.0000004 * n);
+  const ra = mod(Math.atan2(Math.cos(obl) * Math.sin(eclLong), Math.cos(eclLong)), 2 * Math.PI);
+  const dec = Math.asin(Math.sin(obl) * Math.sin(eclLong));
+  const gmst = mod(280.46061837 + 360.98564736629 * n, 360);
+  return { dec, ra, gmst, eclLongDeg, meanLongDeg, oblDeg: obl / DEG };
+}
+
+// Sub-solar geographic coordinates where Sun is directly overhead (alt = 90°, az = 0°).
+function sunSubsolarPoint(ms) {
+  const { dec, ra, gmst } = sunEquatorial(ms);
+  const lat = dec / DEG;
+  const lon = mod((ra / DEG) - gmst + 180, 360) - 180;
+  return { lat, lon };
+}
+
+// Detailed Earth orbital / solar seasonal state relative to solstices & equinoxes
+function sunRevolutionState(ms) {
+  const { dec, eclLongDeg } = sunEquatorial(ms);
+  const decDeg = dec / DEG;
+
+  // Tropical year progress starting at Vernal Equinox (0° ecliptic longitude)
+  const yearProgressPct = (eclLongDeg / 360) * 100;
+
+  // Determine current astronomical quarter (0: Mar Eq -> Jun Sol, 1: Jun Sol -> Sep Eq, 2: Sep Eq -> Dec Sol, 3: Dec Sol -> Mar Eq)
+  const quarterIdx = Math.floor(eclLongDeg / 90);
+  const quarterStartDeg = quarterIdx * 90;
+  const quarterEndDeg = (quarterIdx + 1) * 90;
+  const quarterProgressPct = ((eclLongDeg - quarterStartDeg) / 90) * 100;
+
+  const meanRateDegPerDay = 360 / TROPICAL_YEAR_DAYS; // ~0.9856474 deg/day
+  const daysSinceCardinal = (eclLongDeg - quarterStartDeg) / meanRateDegPerDay;
+  const daysToNextCardinal = (quarterEndDeg - eclLongDeg) / meanRateDegPerDay;
+
+  const quarters = [
+    {
+      from: "Mar Equinox",
+      to: "Jun Solstice",
+      seasonN: "Spring (N)",
+      seasonS: "Autumn (S)"
+    },
+    {
+      from: "Jun Solstice",
+      to: "Sep Equinox",
+      seasonN: "Summer (N)",
+      seasonS: "Winter (S)"
+    },
+    {
+      from: "Sep Equinox",
+      to: "Dec Solstice",
+      seasonN: "Autumn (N)",
+      seasonS: "Spring (S)"
+    },
+    {
+      from: "Dec Solstice",
+      to: "Mar Equinox",
+      seasonN: "Winter (N)",
+      seasonS: "Summer (S)"
+    }
+  ];
+
+  const q = quarters[quarterIdx];
+  return {
+    eclLongDeg,
+    decDeg,
+    yearProgressPct,
+    quarterProgressPct,
+    fromLabel: q.from,
+    toLabel: q.to,
+    seasonLabel: `${q.seasonN} / ${q.seasonS}`,
+    daysSinceCardinal,
+    daysToNextCardinal
+  };
+}
 
 function moonEquatorial(ms) {
   const jd = julianDay(ms);
@@ -199,6 +471,8 @@ function moonEquatorial(ms) {
   const M  = norm(357.5291092 + 35999.0502909 * T);
   const Mp = norm(134.9633964 + 477198.8675055 * T);
   const F  = norm(93.2720950 + 483202.0175233 * T);
+  // Mean longitude of Moon's ascending node (Omega), retrogrades 360° every ~18.613 years
+  const omegaDeg = norm(125.04452 - 1934.136261 * T);
 
   const lonTerms = [
     [0, 0, 1, 0, 6288774], [2, 0, -1, 0, 1274027], [2, 0, 0, 0, 658314],
@@ -223,7 +497,67 @@ function moonEquatorial(ms) {
   const ra = mod(Math.atan2(Math.sin(lam) * Math.cos(eps) - Math.tan(bet) * Math.sin(eps), Math.cos(lam)), 2 * Math.PI);
   const gmst = norm(280.46061837 + 360.98564736629 * (jd - 2451545.0));
 
-  return { dec, ra, gmst, lam, T };
+  return { dec, ra, gmst, lam, lamDeg, betDeg, T, D, F, omegaDeg };
+}
+
+// Detailed Moon orbital, phase, and 18.6-year nodal cycle state
+function moonOrbitalState(ms) {
+  const { lam, betDeg, T, F, omegaDeg } = moonEquatorial(ms);
+  const norm = (x) => mod(x, 360);
+
+  // Synodic phase angle (elongation from Sun)
+  const sunLonDeg = norm(280.466 + 36000.770 * T + 1.915 * Math.sin(DEG * norm(357.529 + 35999.050 * T)));
+  const elongDeg = norm((lam / DEG) - sunLonDeg);
+  const synodicPct = (elongDeg / 360) * 100;
+  const lunarAgeDays = (elongDeg / 360) * SYNODIC_MONTH_DAYS;
+
+  let phaseName = "New Moon";
+  if (elongDeg >= 22.5 && elongDeg < 67.5) phaseName = "Waxing Crescent";
+  else if (elongDeg >= 67.5 && elongDeg < 112.5) phaseName = "First Quarter";
+  else if (elongDeg >= 112.5 && elongDeg < 157.5) phaseName = "Waxing Gibbous";
+  else if (elongDeg >= 157.5 && elongDeg < 202.5) phaseName = "Full Moon";
+  else if (elongDeg >= 202.5 && elongDeg < 247.5) phaseName = "Waning Gibbous";
+  else if (elongDeg >= 247.5 && elongDeg < 292.5) phaseName = "Last Quarter";
+  else if (elongDeg >= 292.5 && elongDeg < 337.5) phaseName = "Waning Crescent";
+
+  // 18.61-year Nodal Precession Cycle (Omega regresses 360° -> 0° between Major Lunar Standstills)
+  const nodalCyclePct = (mod(360 - omegaDeg, 360) / 360) * 100;
+  const yearsFromMajorStandstill = (mod(360 - omegaDeg, 360) / 360) * NODAL_PERIOD_YEARS;
+
+  let standstillRegime = "";
+  if (omegaDeg >= 330 || omegaDeg <= 30) standstillRegime = "Near Major Standstill (±28.7° max dec)";
+  else if (omegaDeg >= 150 && omegaDeg <= 210) standstillRegime = "Near Minor Standstill (±18.3° max dec)";
+  else if (omegaDeg > 180) standstillRegime = "Regressing toward Major Standstill";
+  else standstillRegime = "Regressing toward Minor Standstill";
+
+  // Draconic Month (Argument of Latitude F: 0° = Ascending Node ☊, 180° = Descending Node ☋)
+  const draconicPct = (F / 360) * 100;
+  const hemiLabel = betDeg >= 0 ? "North of ecliptic" : "South of ecliptic";
+  let nextNodeLabel, degToNode;
+  if (F < 180) {
+    nextNodeLabel = "Descending Node ☋";
+    degToNode = 180 - F;
+  } else {
+    nextNodeLabel = "Ascending Node ☊";
+    degToNode = 360 - F;
+  }
+  const daysToNode = (degToNode / 360) * DRACONIC_MONTH_DAYS;
+
+  return {
+    phaseName,
+    synodicPct,
+    lunarAgeDays,
+    omegaDeg,
+    nodalCyclePct,
+    yearsFromMajorStandstill,
+    standstillRegime,
+    F,
+    betDeg,
+    draconicPct,
+    hemiLabel,
+    nextNodeLabel,
+    daysToNode
+  };
 }
 
 // Sub-lunar geographic coordinates where Moon is directly overhead (alt = 90°, az = 0°).
@@ -257,17 +591,8 @@ function moonAltAzIllum(latDeg, lonDeg, ms) {
 }
 
 function sunAltAz(latDeg, lonDeg, ms) {
-  const jd = julianDay(ms);
-  const n = jd - 2451545.0;
-  const meanLong = DEG * mod(280.460 + 0.9856474 * n, 360);
-  const meanAnom = DEG * mod(357.528 + 0.9856003 * n, 360);
-  const eclLong = meanLong + DEG * (1.915 * Math.sin(meanAnom) + 0.020 * Math.sin(2 * meanAnom));
-  const obl = DEG * (23.439 - 0.0000004 * n);
-  const ra = Math.atan2(Math.cos(obl) * Math.sin(eclLong), Math.cos(eclLong));
-  const dec = Math.asin(Math.sin(obl) * Math.sin(eclLong));
-
-  const gmst = DEG * mod(280.46061837 + 360.98564736629 * n, 360);
-  const H = mod(gmst + DEG * lonDeg - ra + Math.PI, 2 * Math.PI) - Math.PI;
+  const { dec, ra, gmst } = sunEquatorial(ms);
+  const H = mod(DEG * gmst + DEG * lonDeg - ra + Math.PI, 2 * Math.PI) - Math.PI;
   const latR = DEG * latDeg;
   const alt = Math.asin(Math.sin(latR) * Math.sin(dec) + Math.cos(latR) * Math.cos(dec) * Math.cos(H));
   const az = mod(Math.atan2(-Math.sin(H), Math.tan(dec) * Math.cos(latR) - Math.sin(latR) * Math.cos(H)), 2 * Math.PI);
@@ -396,9 +721,16 @@ function parseDate(text) {
 
 // ---------------------------------------------------------------- drawing
 
-const DISC_SIZE = 600, ALT_W = 600, ALT_H = 200;
-const STATE = { win: null, lat: DEFAULT_LAT, lon: DEFAULT_LON, idx: 0, exactMs: null };
-let discCtx = null, altCtx = null;
+const DISC_SIZE = 600, ALT_W = 600, ALT_H = 180, MAP_W = 600, MAP_H = 270;
+const STATE = {
+  win: null,
+  lat: DEFAULT_LAT,
+  lon: DEFAULT_LON,
+  idx: 0,
+  exactMs: null,
+  mapOpen: false
+};
+let discCtx = null, altCtx = null, mapCtx = null;
 
 function currentMoment() {
   const W = STATE.win;
@@ -501,7 +833,7 @@ function drawDisc() {
 
 function drawAltitude() {
   const ctx = altCtx, W = ALT_W, H = ALT_H;
-  const L = 44, Rm = 12, T = 22, B = 38;
+  const L = 44, Rm = 12, T = 20, B = 34;
   const S = STATE.win;
   const cur = currentMoment();
   const span = S.hours[S.hours.length - 1];
@@ -557,12 +889,154 @@ function drawAltitude() {
   if (cur.su.alt >= 0) dot(cur.su.alt, "#ff7f0e");
 
   ctx.font = "11px system-ui, sans-serif"; ctx.textBaseline = "middle"; ctx.textAlign = "left";
-  [["Moon alt", "#1f77b4", 12], ["Sun alt", "#ff7f0e", 26]].forEach(([label, color, y]) => {
+  [["Moon alt", "#1f77b4", 11], ["Sun alt", "#ff7f0e", 24]].forEach(([label, color, y]) => {
     const x = W - 110;
     ctx.strokeStyle = color; ctx.lineWidth = 2.2;
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 18, y); ctx.stroke();
     ctx.fillStyle = "#222"; ctx.fillText(label, x + 23, y);
   });
+}
+
+// Draw low-zoom global equirectangular minimap with continents, day/night shadow, and zenith markers
+function drawWorldMap(subMoon, subSun) {
+  if (!STATE.mapOpen) return;
+  const ctx = mapCtx, W = MAP_W, H = MAP_H;
+  const toX = (lon) => ((lon + 180) / 360) * W;
+  const toY = (lat) => ((90 - lat) / 180) * H;
+
+  ctx.clearRect(0, 0, W, H);
+
+  // Ocean background
+  ctx.fillStyle = "#e6f1fa";
+  ctx.fillRect(0, 0, W, H);
+
+  // Continents
+  ctx.fillStyle = "#d9e2dc";
+  ctx.strokeStyle = "#9ab0a3";
+  ctx.lineWidth = 0.8;
+  for (const poly of WORLD_COASTLINES) {
+    ctx.beginPath();
+    poly.forEach(([lon, lat], i) => {
+      const x = toX(lon), y = toY(lat);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Day/Night terminator shading based on sub-solar point
+  const sunLatR = subSun.lat * DEG;
+  const sunLonR = subSun.lon * DEG;
+  ctx.fillStyle = "rgba(15, 28, 48, 0.14)";
+  ctx.beginPath();
+  for (let px = 0; px <= W; px += 4) {
+    const lonR = ((px / W) * 360 - 180) * DEG;
+    const cosDiff = Math.cos(lonR - sunLonR);
+    let termLatDeg;
+    if (Math.abs(Math.sin(sunLatR)) < 1e-4) {
+      termLatDeg = cosDiff >= 0 ? -90 : 90;
+    } else {
+      termLatDeg = Math.atan(-cosDiff / Math.tan(sunLatR)) / DEG;
+    }
+    const py = toY(termLatDeg);
+    if (px === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  // Close polygon toward the winter/night pole
+  const nightPoleY = subSun.lat >= 0 ? H : 0;
+  ctx.lineTo(W, nightPoleY);
+  ctx.lineTo(0, nightPoleY);
+  ctx.closePath();
+  ctx.fill();
+
+  // Graticule grid lines (Equator, Tropics, Prime Meridian, 30°/60° intervals)
+  ctx.lineWidth = 0.7;
+  for (let lon = -150; lon <= 150; lon += 30) {
+    ctx.strokeStyle = lon === 0 ? "rgba(0,0,0,0.28)" : "rgba(0,0,0,0.09)";
+    ctx.beginPath(); ctx.moveTo(toX(lon), 0); ctx.lineTo(toX(lon), H); ctx.stroke();
+  }
+  for (let lat = -60; lat <= 60; lat += 30) {
+    ctx.strokeStyle = lat === 0 ? "rgba(0,0,0,0.32)" : "rgba(0,0,0,0.09)";
+    ctx.beginPath(); ctx.moveTo(0, toY(lat)); ctx.lineTo(W, toY(lat)); ctx.stroke();
+  }
+  // Tropics of Cancer & Capricorn (dashed)
+  ctx.save();
+  ctx.setLineDash([3, 3]);
+  ctx.strokeStyle = "rgba(180, 100, 20, 0.25)";
+  for (const tropic of [23.44, -23.44]) {
+    ctx.beginPath(); ctx.moveTo(0, toY(tropic)); ctx.lineTo(W, toY(tropic)); ctx.stroke();
+  }
+  ctx.restore();
+
+  // Helper to draw dashed great-circle / straight visual tether from observer to zeniths
+  const obsX = toX(STATE.lon), obsY = toY(STATE.lat);
+  const drawPin = (lat, lon, color, label, alignRight = false) => {
+    const x = toX(lon), y = toY(lat);
+
+    // Subtle concentric pulse ring
+    ctx.beginPath();
+    ctx.arc(x, y, 11, 0, 2 * Math.PI);
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = 0.35;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    // Pin circle
+    ctx.beginPath();
+    ctx.arc(x, y, 5.5, 0, 2 * Math.PI);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Label tag with white halo for crisp contrast
+    ctx.font = "bold 10.5px system-ui, sans-serif";
+    ctx.textBaseline = "middle";
+    const nearRight = x > W - 95 || alignRight;
+    ctx.textAlign = nearRight ? "right" : "left";
+    const tx = nearRight ? x - 9 : x + 9;
+    const ty = y < 14 ? y + 8 : (y > H - 14 ? y - 8 : y);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "rgba(255,255,255,0.88)";
+    ctx.strokeText(label, tx, ty);
+    ctx.fillStyle = "#111";
+    ctx.fillText(label, tx, ty);
+  };
+
+  // Observer marker (dark emerald square/diamond)
+  ctx.save();
+  ctx.translate(obsX, obsY);
+  ctx.rotate(Math.PI / 4);
+  ctx.fillStyle = "#2ca02c";
+  ctx.strokeStyle = "#fff";
+  ctx.lineWidth = 1.5;
+  ctx.fillRect(-4.5, -4.5, 9, 9);
+  ctx.strokeRect(-4.5, -4.5, 9, 9);
+  ctx.restore();
+  ctx.font = "bold 10px system-ui, sans-serif";
+  ctx.textAlign = obsX > W - 80 ? "right" : "left";
+  ctx.textBaseline = "middle";
+  const otx = obsX > W - 80 ? obsX - 8 : obsX + 8;
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "rgba(255,255,255,0.88)";
+  ctx.strokeText("You", otx, obsY);
+  ctx.fillStyle = "#1a5e1a";
+  ctx.fillText("You", otx, obsY);
+
+  // Sun and Moon Zenith pins
+  drawPin(subSun.lat, subSun.lon, "#ff7f0e", `Sun Zenith (${subSun.lat.toFixed(1)}°, ${subSun.lon.toFixed(1)}°)`);
+  drawPin(subMoon.lat, subMoon.lon, "#1f77b4", `Moon Zenith (${subMoon.lat.toFixed(1)}°, ${subMoon.lon.toFixed(1)}°)`);
+
+  const distSun = Math.round(haversineKm(STATE.lat, STATE.lon, subSun.lat, subSun.lon));
+  const distMoon = Math.round(haversineKm(STATE.lat, STATE.lon, subMoon.lat, subMoon.lon));
+  document.getElementById("minimap-legend").innerHTML =
+    `<span><strong style="color:#ff7f0e;">● Sun Zenith:</strong> ${distSun.toLocaleString()} km away</span>` +
+    `<span><strong style="color:#1f77b4;">● Moon Zenith:</strong> ${distMoon.toLocaleString()} km away</span>` +
+    `<span><strong style="color:#2ca02c;">◆ Observer:</strong> ${STATE.lat.toFixed(2)}°, ${STATE.lon.toFixed(2)}°</span>`;
 }
 
 // ---------------------------------------------------------------- app logic
@@ -573,21 +1047,75 @@ function showIndex(i, exactMs = null) {
   STATE.exactMs = exactMs;
   const { t, mo, su } = currentMoment();
   const moonUp = mo.alt >= 0, sunUp = su.alt >= 0;
-  const sub = moonSublunarPoint(t);
-  const subStr = `${sub.lat.toFixed(5)}, ${sub.lon.toFixed(5)}`;
-  const mapsUrl = `https://www.google.com/maps?q=${sub.lat.toFixed(5)},${sub.lon.toFixed(5)}`;
+
+  const subMoon = moonSublunarPoint(t);
+  const subSun = sunSubsolarPoint(t);
+  const sunState = sunRevolutionState(t);
+  const moonState = moonOrbitalState(t);
+
+  const subMoonStr = `${subMoon.lat.toFixed(5)}, ${subMoon.lon.toFixed(5)}`;
+  const subSunStr = `${subSun.lat.toFixed(5)}, ${subSun.lon.toFixed(5)}`;
 
   drawDisc();
   drawAltitude();
+  drawWorldMap(subMoon, subSun);
 
   document.getElementById("info").innerHTML =
-    `<div><strong>${fmtFull(t, S.offH)} ${tzLabel(S.offH)}</strong></div>` +
-    `<div>Moon: alt ${mo.alt.toFixed(1)}° (${moonUp ? "above" : "below"}), ` +
-    `az ${mo.az.toFixed(1)}°, illum ${mo.illum.toFixed(1)}%</div>` +
-    `<div>Sun: alt ${su.alt.toFixed(1)}° (${sunUp ? "above" : "below"}), ` +
-    `az ${su.az.toFixed(1)}°</div>` +
-    `<div>Moon zenith (alt 90°, az 0°): <code>${subStr}</code> ` +
-    `<a href="${mapsUrl}" target="_blank" rel="noopener">[Map]</a></div>`;
+    `<div class="info-header">` +
+      `<strong>${fmtFull(t, S.offH)} ${tzLabel(S.offH)}</strong>` +
+      `<span style="color:#666;font-size:11px;">JD ${julianDay(t).toFixed(3)}</span>` +
+    `</div>` +
+
+    // Sun Section
+    `<div class="stat-section">` +
+      `<div class="stat-title"><span class="dot-badge" style="background:#ff7f0e;"></span>` +
+      `<span>Sun: alt ${su.alt.toFixed(1)}° (${sunUp ? "above" : "below"}), az ${su.az.toFixed(1)}° &bull; ${sunState.seasonLabel}</span></div>` +
+      `<div class="sub-detail">` +
+        `Ecliptic Lon &lambda;<sub>&odot;</sub>: <strong>${sunState.eclLongDeg.toFixed(2)}°</strong> (Dec ${sunState.decDeg >= 0 ? "+" : ""}${sunState.decDeg.toFixed(2)}°) &bull; ` +
+        `Tropical Year: <strong>${sunState.yearProgressPct.toFixed(1)}%</strong> (from Mar Eq)` +
+      `</div>` +
+      `<div class="sub-detail">` +
+        `Quarter (${sunState.fromLabel} &rarr; ${sunState.toLabel}): <strong>${sunState.quarterProgressPct.toFixed(1)}%</strong> ` +
+        `(+${sunState.daysSinceCardinal.toFixed(1)}d / &minus;${sunState.daysToNextCardinal.toFixed(1)}d)` +
+      `</div>` +
+      `<div class="progress-track"><div class="progress-fill" style="width:${sunState.quarterProgressPct.toFixed(1)}%;background:#ff7f0e;"></div></div>` +
+    `</div>` +
+
+    // Moon Section
+    `<div class="stat-section">` +
+      `<div class="stat-title"><span class="dot-badge" style="background:#1f77b4;"></span>` +
+      `<span>Moon: alt ${mo.alt.toFixed(1)}° (${moonUp ? "above" : "below"}), az ${mo.az.toFixed(1)}°, illum ${mo.illum.toFixed(1)}% &bull; ${moonState.phaseName}</span></div>` +
+      `<div class="sub-detail">` +
+        `Synodic Cycle: <strong>${moonState.synodicPct.toFixed(1)}%</strong> (age ${moonState.lunarAgeDays.toFixed(1)}d / 29.5d) &bull; ` +
+        `Ecliptic Lat &beta;: ${moonState.betDeg >= 0 ? "+" : ""}${moonState.betDeg.toFixed(2)}° (${moonState.hemiLabel})` +
+      `</div>` +
+      `<div class="sub-detail">` +
+        `18.6-yr Nodal Cycle: <strong>${moonState.nodalCyclePct.toFixed(1)}%</strong> (&Omega; = ${moonState.omegaDeg.toFixed(1)}°, ${moonState.yearsFromMajorStandstill.toFixed(1)}y / 18.6y &bull; ${moonState.standstillRegime})` +
+      `</div>` +
+      `<div class="sub-detail">` +
+        `Draconic Node Progress: <strong>${moonState.draconicPct.toFixed(1)}%</strong> (F = ${moonState.F.toFixed(1)}°, ${moonState.daysToNode.toFixed(1)}d to ${moonState.nextNodeLabel})` +
+      `</div>` +
+      `<div class="progress-track"><div class="progress-fill" style="width:${moonState.nodalCyclePct.toFixed(1)}%;background:#1f77b4;"></div></div>` +
+    `</div>` +
+
+    // Zenith Coordinates & Map Toggle
+    `<div class="zenith-row">` +
+      `<div class="zenith-list">` +
+        `<div><strong style="color:#d96600;">Sun zenith</strong> (alt 90°): <code>${subSunStr}</code></div>` +
+        `<div><strong style="color:#18649c;">Moon zenith</strong> (alt 90°): <code>${subMoonStr}</code></div>` +
+      `</div>` +
+      `<button id="toggle-map" class="map-toggle-btn" type="button">${STATE.mapOpen ? "Hide zeniths map" : "Show zeniths on map"}</button>` +
+    `</div>`;
+
+  document.getElementById("toggle-map").addEventListener("click", () => {
+    STATE.mapOpen = !STATE.mapOpen;
+    document.getElementById("minimap-card").classList.toggle("open", STATE.mapOpen);
+    document.getElementById("toggle-map").textContent = STATE.mapOpen ? "Hide zeniths map" : "Show zeniths on map";
+    if (STATE.mapOpen) {
+      const cur = currentMoment();
+      drawWorldMap(moonSublunarPoint(cur.t), sunSubsolarPoint(cur.t));
+    }
+  });
 }
 
 function recalc(lat, lon, y, mo, d) {
@@ -651,18 +1179,35 @@ function onNow() {
 function init() {
   discCtx = setupCanvas(document.getElementById("disc"), DISC_SIZE, DISC_SIZE);
   altCtx = setupCanvas(document.getElementById("alt"), ALT_W, ALT_H);
+  mapCtx = setupCanvas(document.getElementById("worldmap"), MAP_W, MAP_H);
 
   const p = localParts(Date.now(), Math.round(DEFAULT_LON / 15));
   document.getElementById("date").value = `${p.y}-${pad(p.mo + 1)}-${pad(p.d)}`;
 
   document.getElementById("recalc").addEventListener("click", onRecalc);
   document.getElementById("now").addEventListener("click", onNow);
+  document.getElementById("close-map").addEventListener("click", () => {
+    STATE.mapOpen = false;
+    document.getElementById("minimap-card").classList.remove("open");
+    const btn = document.getElementById("toggle-map");
+    if (btn) btn.textContent = "Show zeniths on map";
+  });
   document.getElementById("coords").addEventListener("keydown", (e) => { if (e.key === "Enter") onRecalc(); });
   document.getElementById("date").addEventListener("keydown", (e) => { if (e.key === "Enter") onRecalc(); });
   document.getElementById("slider").addEventListener("input", (e) => showIndex(+e.target.value));
-  window.addEventListener("resize", () => { if (STATE.win) { drawDisc(); drawAltitude(); } });
+  window.addEventListener("resize", () => {
+    if (STATE.win) {
+      drawDisc();
+      drawAltitude();
+      if (STATE.mapOpen) {
+        const cur = currentMoment();
+        drawWorldMap(moonSublunarPoint(cur.t), sunSubsolarPoint(cur.t));
+      }
+    }
+  });
 
-  onRecalc();
+  // Trigger "Now" immediately upon load
+  onNow();
 }
 
 if (typeof document !== "undefined" && document.getElementById("disc")) {

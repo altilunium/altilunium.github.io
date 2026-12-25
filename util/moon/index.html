@@ -245,7 +245,26 @@
     .main { grid-template-columns: 1fr; }
     #disc { max-height: 360px; }
   }
+  /* ---- coordinate map, zenith map, zoomable sky ---- */
+  .coord-wrap { position: relative; flex: 1 1 170px; display: flex; min-width: 0; }
+  .coord-wrap #coords { flex: 1; min-width: 0; padding-right: 30px; }
+  .coord-map-btn { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); padding: 1px 6px; font-size: 13px; line-height: 1.4; background: #f0f7fc; border: 1px solid #c5e0f5; border-radius: 3px; }
+  .coord-map-btn:hover { background: #e1f0fa; }
+  #time-pct { font-variant-numeric: tabular-nums; font-size: 12px; font-weight: 600; min-width: 62px; text-align: right; color: #333; }
+  #zenith-map, #picker-map { width: 100%; height: 280px; border: 1px solid #d8e2ec; border-radius: 4px; }
+  #picker-map { height: 260px; }
+  #picker-card { display: none; padding: 7px 9px; background: #fcfdfe; border-color: #cfe2f3; }
+  #picker-card.open { display: block; }
+  .map-actions { display: flex; gap: 6px; align-items: center; }
+  .gps-btn { color: #1f77b4; background: #f0f7fc; border: 1px solid #c5e0f5; font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 4px; }
+  #disc-holder { position: relative; width: min(100%, calc(100vh - 64px)); aspect-ratio: 1 / 1; }
+  #disc { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+  .zoom-ctrl { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 4px; }
+  .zoom-ctrl button { width: 28px; padding: 2px 0; font-size: 14px; line-height: 1.2; background: rgba(255,255,255,0.92); }
+  @media (max-width: 780px) { #disc-holder { width: min(100%, 360px); } }
 </style>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 </head>
 <body>
 
@@ -256,7 +275,14 @@
 
 <div class="main">
   <div class="disc-wrap">
-    <canvas id="disc"></canvas>
+    <div id="disc-holder">
+      <canvas id="disc"></canvas>
+      <div class="zoom-ctrl">
+        <button id="zoom-in" type="button" title="Zoom in (or scroll up)">+</button>
+        <button id="zoom-out" type="button" title="Zoom out (or scroll down)">&minus;</button>
+        <button id="zoom-reset" type="button" title="Reset view (or double-click)">&#x27F2;</button>
+      </div>
+    </div>
   </div>
 
   <div class="side">
@@ -268,7 +294,7 @@
         <span>Global Zenith Map (Sub-Solar &amp; Sub-Lunar Points)</span>
         <button id="close-map" class="minimap-close" type="button">Hide Map</button>
       </div>
-      <canvas id="worldmap"></canvas>
+      <div id="zenith-map"></div>
       <div id="minimap-legend" class="minimap-legend"></div>
     </div>
 
@@ -276,15 +302,28 @@
       <canvas id="alt"></canvas>
     </div>
 
+    <div id="picker-card" class="card">
+      <div class="minimap-head">
+        <span>Pick your location (click the map)</span>
+        <span class="map-actions">
+          <button id="gps-btn" class="gps-btn" type="button">&#x1F4CD; Use GPS</button>
+          <button id="close-picker" class="minimap-close" type="button">Close</button>
+        </span>
+      </div>
+      <div id="picker-map"></div>
+      <div id="picker-legend" class="minimap-legend"></div>
+    </div>
+
     <div class="card controls">
       <div class="row">
         <label for="slider">Time</label>
         <input id="slider" type="range" min="0" max="0" value="0" step="1">
+        <span id="time-pct">0.00%</span>
       </div>
 
       <div class="row">
-        <input id="coords" type="text" value="-6.297336, 106.984598"
-               placeholder="Lat, Lon">
+        <div class="coord-wrap"><input id="coords" type="text" value="-6.297336, 106.984598"
+               placeholder="Lat, Lon"><button id="coord-map-btn" class="coord-map-btn" type="button" title="Pick coordinates on a map">&#x1F5FA;</button></div>
         <input id="date" type="date">
         <button id="recalc" type="button">Recalculate</button>
         <button id="now" type="button">Now</button>
@@ -323,46 +362,6 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
 const URL_COORD_RE = /@(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/;
 const NUMBER_RE = /[-+]?\d+(?:\.\d+)?/g;
 
-// Simplified low-zoom world continent & major island polygons [lon, lat] for self-contained vector minimap
-const WORLD_COASTLINES = [
-  // North America
-  [[-168,66],[-162,60],[-152,60],[-141,60],[-130,54],[-124,48],[-124,40],[-117,33],[-110,24],[-105,20],[-92,15],[-84,10],[-79,9],[-83,15],[-88,18],[-90,21],[-97,26],[-97,29],[-89,30],[-83,30],[-81,25],[-80,32],[-75,36],[-70,42],[-64,45],[-55,48],[-60,54],[-65,60],[-78,62],[-82,55],[-92,57],[-95,62],[-85,68],[-96,71],[-115,69],[-135,70],[-156,71],[-168,66]],
-  // Greenland
-  [[-55,60],[-44,60],[-36,66],[-22,70],[-18,77],[-24,82],[-45,83],[-62,81],[-72,77],[-58,74],[-53,68],[-55,60]],
-  // South America
-  [[-78,9],[-75,11],[-62,10],[-51,4],[-48,-1],[-35,-6],[-38,-13],[-41,-22],[-48,-28],[-53,-34],[-58,-38],[-63,-41],[-66,-47],[-68,-54],[-74,-53],[-75,-46],[-72,-36],[-71,-29],[-70,-18],[-76,-14],[-81,-5],[-80,1],[-78,9]],
-  // Europe
-  [[-9,37],[-9,43],[-2,43],[-5,48],[2,51],[8,54],[9,58],[5,61],[11,65],[20,70],[28,71],[40,67],[42,64],[30,60],[24,60],[20,55],[14,54],[10,57],[12,56],[16,56],[18,59],[24,65],[20,63],[14,58],[11,59],[8,58],[7,53],[3,51],[-1,49],[-4,48],[-1,44],[-9,43],[-9,37]],
-  // UK & Ireland
-  [[-6,50],[1,51],[1,53],[-2,56],[-3,58],[-6,58],[-5,55],[-5,52],[-6,50]],
-  [[-10,52],[-6,52],[-6,55],[-9,55],[-10,52]],
-  // Iceland
-  [[-24,64],[-14,64],[-14,66],[-23,66],[-24,64]],
-  // Africa
-  [[-17,15],[-16,21],[-13,27],[-6,35],[3,37],[10,37],[11,33],[20,32],[25,31],[32,31],[34,28],[39,21],[43,12],[51,12],[49,5],[41,-2],[40,-11],[35,-18],[35,-24],[31,-30],[26,-34],[18,-34],[16,-28],[14,-22],[12,-16],[12,-6],[9,1],[9,4],[3,6],[-4,5],[-8,5],[-13,9],[-17,15]],
-  // Madagascar
-  [[44,-25],[47,-25],[50,-16],[49,-12],[46,-16],[44,-21],[44,-25]],
-  // Asia (Mainland)
-  [[27,41],[35,42],[41,41],[40,45],[48,46],[52,42],[53,37],[48,40],[49,45],[39,47],[33,46],[29,41],[26,40],[27,37],[35,36],[36,33],[34,31],[33,28],[35,28],[43,13],[54,17],[59,22],[56,26],[50,29],[48,30],[52,27],[57,25],[62,25],[68,24],[72,21],[77,8],[80,13],[85,19],[90,22],[92,21],[98,16],[99,8],[103,1],[104,7],[102,13],[106,10],[109,12],[108,17],[106,21],[110,21],[114,22],[119,25],[122,31],[120,35],[122,39],[118,39],[121,41],[125,40],[126,35],[129,35],[130,38],[132,43],[137,45],[141,53],[136,55],[140,59],[152,59],[162,56],[160,52],[156,51],[163,59],[172,61],[179,66],[-170,66],[-178,68],[162,70],[140,73],[115,74],[104,77],[86,74],[72,72],[68,69],[58,70],[45,68],[40,67]],
-  // Japan & Taiwan & Philippines
-  [[130,31],[133,33],[137,34],[141,38],[141,41],[145,44],[141,45],[140,42],[137,37],[131,34],[130,31]],
-  [[120,22],[122,22],[122,25],[120,25],[120,22]],
-  [[120,14],[122,13],[124,13],[122,18],[120,18],[120,14]],
-  [[122,7],[126,6],[126,9],[123,9],[122,7]],
-  // Indonesia & New Guinea
-  [[95,5],[99,2],[104,-3],[106,-6],[102,-4],[98,1],[95,5]],
-  [[106,-6],[110,-7],[114,-8],[114,-7],[110,-6],[106,-6]],
-  [[109,1],[112,3],[117,6],[118,1],[116,-3],[111,-3],[109,1]],
-  [[119,-5],[122,-4],[125,1],[121,1],[119,-1],[119,-5]],
-  [[131,-1],[136,-2],[141,-3],[148,-6],[150,-10],[146,-9],[141,-8],[136,-5],[132,-3],[131,-1]],
-  // Australia & Tasmania & New Zealand
-  [[114,-22],[122,-18],[127,-14],[131,-12],[136,-12],[136,-15],[141,-17],[142,-11],[146,-19],[150,-23],[153,-28],[150,-37],[146,-39],[140,-38],[136,-35],[131,-32],[123,-34],[115,-34],[114,-28],[114,-22]],
-  [[145,-41],[148,-41],[148,-43],[145,-43],[145,-41]],
-  [[173,-35],[178,-38],[175,-41],[174,-39],[173,-35]],
-  [[167,-46],[171,-46],[174,-41],[172,-41],[167,-46]],
-  // Antarctica
-  [[-180,-78],[-150,-75],[-120,-74],[-90,-72],[-65,-65],[-58,-64],[-60,-72],[-30,-76],[0,-70],[30,-69],[60,-67],[90,-66],[120,-67],[150,-69],[170,-72],[180,-78],[180,-89],[-180,-89],[-180,-78]]
-];
 
 // ---------------------------------------------------------------- math helpers
 
@@ -721,7 +720,142 @@ function parseDate(text) {
 
 // ---------------------------------------------------------------- drawing
 
-const DISC_SIZE = 600, ALT_W = 600, ALT_H = 180, MAP_W = 600, MAP_H = 270;
+// ---------------------------------------------------------------- stars & planets
+const NIGHT_SUN_ALT = -6;      // sun below this altitude (deg) counts as night: star map shown
+const NAKED_EYE_MAG = 6.0;     // faintest object drawn
+const VIEW = { zoom: 1, panX: 0, panY: 0 };   // disc zoom / pan state
+const OSM_TILE = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+const OSM_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+const COORD_KEY = "moonSunSky.coords";
+const MEM_STORE = { coords: null };   // fallback when localStorage is blocked
+
+// Curated bright named stars: [name, RA J2000 (deg), Dec J2000 (deg), visual magnitude]
+const STARS = [
+  ["Sirius",101.287,-16.716,-1.46],["Canopus",95.988,-52.696,-0.74],["Arcturus",213.915,19.182,-0.05],
+  ["Alpha Centauri",219.900,-60.834,-0.27],["Vega",279.234,38.784,0.03],["Capella",79.172,45.998,0.08],
+  ["Rigel",78.634,-8.202,0.13],["Procyon",114.826,5.225,0.34],["Achernar",24.429,-57.237,0.46],
+  ["Betelgeuse",88.793,7.407,0.50],["Hadar",210.956,-60.373,0.61],["Altair",297.696,8.868,0.77],
+  ["Acrux",186.649,-63.099,0.76],["Aldebaran",68.980,16.509,0.85],["Antares",247.352,-26.432,1.06],
+  ["Spica",201.298,-11.161,0.98],["Pollux",116.330,28.026,1.14],["Fomalhaut",344.413,-29.622,1.16],
+  ["Deneb",310.358,45.280,1.25],["Mimosa",191.930,-59.689,1.25],["Regulus",152.093,11.967,1.35],
+  ["Adhara",104.656,-28.972,1.50],["Castor",113.649,31.888,1.58],["Shaula",263.402,-37.104,1.63],
+  ["Gacrux",187.791,-57.113,1.63],["Bellatrix",81.283,6.350,1.64],["Elnath",81.573,28.608,1.65],
+  ["Miaplacidus",138.300,-69.717,1.68],["Alnilam",84.053,-1.202,1.69],["Alnitak",85.190,-1.943,1.79],
+  ["Alioth",193.507,55.960,1.77],["Dubhe",165.932,61.751,1.79],["Mirfak",51.081,49.861,1.79],
+  ["Wezen",107.098,-26.393,1.84],["Kaus Australis",276.043,-34.385,1.79],["Avior",125.629,-59.509,1.86],
+  ["Alkaid",206.885,49.313,1.86],["Menkalinan",89.882,44.948,1.90],["Alhena",99.429,16.399,1.93],
+  ["Alphard",141.897,-8.659,1.98],["Hamal",31.793,23.462,2.00],["Polaris",37.954,89.264,1.98],
+  ["Algieba",154.993,19.842,2.01],["Mirzam",95.675,-17.956,1.98],["Denebola",177.265,14.572,2.14],
+  ["Mintaka",83.001,-0.299,2.23],["Alpheratz",2.097,29.090,2.06],["Schedar",10.127,56.537,2.23],
+  ["Caph",2.295,59.150,2.27],["Sadr",305.557,40.257,2.23],["Eltanin",269.151,51.489,2.23],
+  ["Kochab",222.676,74.156,2.08],["Phecda",178.458,53.695,2.44],["Megrez",183.856,57.033,3.31],
+  ["Merak",165.460,56.382,2.37],["Alderamin",319.645,62.586,2.51],["Enif",326.047,9.875,2.38],
+  ["Markab",346.190,15.205,2.49],["Scheat",345.944,28.082,2.42],["Algenib",3.308,15.184,2.83],
+  ["Ankaa",6.572,-42.306,2.40],["Diphda",10.897,-17.987,2.04],["Menkar",45.570,4.090,2.53],
+  ["Almaak",30.975,42.330,2.10],["Mizar",200.981,54.925,2.27],["Naos",120.896,-40.003,2.25],
+  ["Suhail",136.999,-43.433,2.21],["Sargas",264.330,-42.998,1.87],["Dschubba",240.083,-22.622,2.32],
+  ["Nunki",283.816,-26.297,2.02],["Atria",252.166,-69.028,1.91],["Sabik",257.595,-15.725,2.43],
+  ["Rasalhague",263.736,12.560,2.08],["Vindemiatrix",195.544,10.959,2.83],["Zubenelgenubi",222.720,-16.042,2.75],
+  ["Zubeneschamali",229.250,-9.383,2.61],["Unukalhai",236.067,6.426,2.65],["Alphecca",233.672,26.715,2.23],
+  ["Kornephoros",247.554,21.490,2.77],["Sulafat",284.736,32.690,3.24],["Albireo",292.680,27.960,3.08],
+  ["Dabih",305.253,-14.781,3.08],["Deneb Algedi",326.760,-16.127,2.87],["Alnair",332.058,-46.961,1.74],
+  ["Peacock",306.412,-56.735,1.94],["Sadalsuud",322.890,-5.571,2.91],["Sadalmelik",331.446,-0.320,2.96],
+  ["Menkent",211.670,-36.370,2.06],["Gomeisa",121.997,8.289,2.89],["Tejat",95.740,22.514,2.88],
+  ["Mirach",17.433,35.621,2.06],["Ruchbah",21.454,60.235,2.68],["Navi",14.177,60.717,2.47],
+  ["Tarazed",296.565,10.613,2.72],["Gienah",311.550,33.970,2.46],["Algol",47.042,40.956,2.12],
+];
+
+// Orbital elements (Paul Schlyter's low-precision formulas); each value is [base, rate per day]
+const SUN_EL = { N:[0,0], i:[0,0], w:[282.9404,4.70935e-5], a:1, e:[0.016709,-1.151e-9], M:[356.0470,0.9856002585] };
+const PLANETS = {
+  Mercury: { N:[48.3313,3.24587e-5], i:[7.0047,5.00e-8], w:[29.1241,1.01444e-5], a:0.387098, e:[0.205635,5.59e-10], M:[168.6562,4.0923344368], color:"#b8a88f",
+    mag: (rd, p) => -0.42 + 5 * Math.log10(rd) + 0.0380 * p - 0.000273 * p * p + 0.000002 * p ** 3 },
+  Venus: { N:[76.6799,2.46590e-5], i:[3.3946,2.75e-8], w:[54.8910,1.38374e-5], a:0.723330, e:[0.006773,-1.302e-9], M:[48.0052,1.6021302244], color:"#f5d77e",
+    mag: (rd, p) => -4.40 + 5 * Math.log10(rd) + 0.0009 * p + 0.000239 * p * p - 0.00000065 * p ** 3 },
+  Mars: { N:[49.5574,2.11081e-5], i:[1.8497,-1.78e-8], w:[286.5016,2.92961e-5], a:1.523688, e:[0.093405,2.516e-9], M:[18.6021,0.5240207766], color:"#ff6b4a",
+    mag: (rd, p) => -1.52 + 5 * Math.log10(rd) + 0.016 * p },
+  Jupiter: { N:[100.4542,2.76854e-5], i:[1.3030,-1.557e-7], w:[273.8777,1.64505e-5], a:5.20256, e:[0.048498,4.469e-9], M:[19.8950,0.0830853001], color:"#f0d3a0",
+    mag: (rd, p) => -9.40 + 5 * Math.log10(rd) + 0.005 * p },
+  Saturn: { N:[113.6634,2.38980e-5], i:[2.4886,-1.081e-7], w:[339.3939,2.97661e-5], a:9.55475, e:[0.055546,-9.499e-9], M:[316.9670,0.0334442282], color:"#f2e3b0",
+    mag: (rd, p) => -8.88 + 5 * Math.log10(rd) + 0.044 * p },   // ring contribution ignored
+};
+
+function precessJ2000(raDeg, decDeg, ms) {
+  const T = (julianDay(ms) - 2451545.0) / 36525;
+  const zeta = (2306.2181 * T + 0.30188 * T * T) / 3600 * DEG;
+  const z = (2306.2181 * T + 1.09468 * T * T) / 3600 * DEG;
+  const theta = (2004.3109 * T - 0.42665 * T * T) / 3600 * DEG;
+  const a0 = raDeg * DEG, d0 = decDeg * DEG;
+  const A = Math.cos(d0) * Math.sin(a0 + zeta);
+  const B = Math.cos(theta) * Math.cos(d0) * Math.cos(a0 + zeta) - Math.sin(theta) * Math.sin(d0);
+  const C = Math.sin(theta) * Math.cos(d0) * Math.cos(a0 + zeta) + Math.cos(theta) * Math.sin(d0);
+  return { ra: mod(Math.atan2(A, B) + z, 2 * Math.PI) / DEG, dec: Math.asin(C) / DEG };
+}
+
+function heliocentricEcl(el, d) {
+  const lin = (p) => p[0] + p[1] * d;
+  const N = mod(lin(el.N), 360) * DEG;
+  const inc = mod(lin(el.i), 360) * DEG;
+  const w = mod(lin(el.w), 360) * DEG;
+  const e = lin(el.e);
+  const M = mod(lin(el.M), 360) * DEG;
+  let E = M + e * Math.sin(M) * (1 + e * Math.cos(M));
+  for (let k = 0; k < 6; k++) E -= (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
+  const xv = el.a * (Math.cos(E) - e);
+  const yv = el.a * Math.sqrt(1 - e * e) * Math.sin(E);
+  const v = Math.atan2(yv, xv);
+  const r = Math.hypot(xv, yv);
+  const vw = v + w;
+  return {
+    x: r * (Math.cos(N) * Math.cos(vw) - Math.sin(N) * Math.sin(vw) * Math.cos(inc)),
+    y: r * (Math.sin(N) * Math.cos(vw) + Math.cos(N) * Math.sin(vw) * Math.cos(inc)),
+    z: r * Math.sin(vw) * Math.sin(inc),
+    r
+  };
+}
+
+// Geocentric equatorial RA/Dec (of date) and approximate visual magnitude for the naked-eye planets
+function planetPositions(ms) {
+  const d = julianDay(ms) - 2451543.5;
+  const s = heliocentricEcl(SUN_EL, d);           // Sun as seen from Earth (ecliptic)
+  const eps = (23.4393 - 3.563e-7 * d) * DEG;
+  return Object.entries(PLANETS).map(([name, el]) => {
+    const p = heliocentricEcl(el, d);
+    const gx = p.x + s.x, gy = p.y + s.y, gz = p.z + s.z;
+    const delta = Math.hypot(gx, gy, gz);
+    const ye = gy * Math.cos(eps) - gz * Math.sin(eps);
+    const ze = gy * Math.sin(eps) + gz * Math.cos(eps);
+    const ra = mod(Math.atan2(ye, gx) / DEG, 360);
+    const dec = Math.atan2(ze, Math.hypot(gx, ye)) / DEG;
+    const cosPh = (p.r * p.r + delta * delta - s.r * s.r) / (2 * p.r * delta);
+    const phase = Math.acos(Math.max(-1, Math.min(1, cosPh))) / DEG;
+    return { name, ra, dec, color: el.color, mag: el.mag(p.r * delta, phase) };
+  });
+}
+
+function raDecToAltAz(raDeg, decDeg, ms, latDeg, lonDeg) {
+  const H = mod(sunEquatorial(ms).gmst + lonDeg - raDeg, 360) * DEG;
+  const phi = latDeg * DEG, dec = decDeg * DEG;
+  const alt = Math.asin(Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec) * Math.cos(H));
+  const az = mod(Math.atan2(-Math.sin(H), Math.tan(dec) * Math.cos(phi) - Math.sin(phi) * Math.cos(H)), 2 * Math.PI);
+  return { alt: alt / DEG, az: az / DEG };
+}
+
+function skyObjects(ms, latDeg, lonDeg) {
+  const out = [];
+  for (const [name, ra0, dec0, mag] of STARS) {
+    const p = precessJ2000(ra0, dec0, ms);
+    const aa = raDecToAltAz(p.ra, p.dec, ms, latDeg, lonDeg);
+    out.push({ name, kind: "star", mag, color: "#f4f6ff", alt: aa.alt, az: aa.az });
+  }
+  for (const pl of planetPositions(ms)) {
+    const aa = raDecToAltAz(pl.ra, pl.dec, ms, latDeg, lonDeg);
+    out.push({ name: pl.name, kind: "planet", mag: pl.mag, color: pl.color, alt: aa.alt, az: aa.az });
+  }
+  return out;
+}
+
+const DISC_SIZE = 600, ALT_W = 600, ALT_H = 180;
 const STATE = {
   win: null,
   lat: DEFAULT_LAT,
@@ -730,7 +864,8 @@ const STATE = {
   exactMs: null,
   mapOpen: false
 };
-let discCtx = null, altCtx = null, mapCtx = null;
+let discCtx = null, altCtx = null;
+let zenithMap = null, zenithLayers = null, pickerMap = null, pickerMarker = null;
 
 function currentMoment() {
   const W = STATE.win;
@@ -763,16 +898,27 @@ function setupCanvas(canvas, w, h) {
 
 function drawDisc() {
   const ctx = discCtx, S = DISC_SIZE;
-  const cx = S / 2, cy = S / 2, R = S / 2 - 42;
+  const R = (S / 2 - 42) * VIEW.zoom;
+  const cx = S / 2 + VIEW.panX, cy = S / 2 + VIEW.panY;
   const xy = (zd, azDeg) => {
     const rr = zd / 90 * R, a = azDeg * DEG;
     return [cx + rr * Math.sin(a), cy - rr * Math.cos(a)];
   };
   const W = STATE.win;
   const cur = currentMoment();
+  const night = cur.su.alt < NIGHT_SUN_ALT;
+  const INK = night ? "#e8ecf4" : "#000";
+  const EDGE = night ? "#ffffff" : "#000";
+  const MOON_C = night ? "#6fb6f0" : "#1f77b4";
+  const SUN_C = "#ff7f0e";
   ctx.clearRect(0, 0, S, S);
 
-  ctx.strokeStyle = "rgba(0,0,0,0.13)";
+  if (night) {
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, 2 * Math.PI);
+    ctx.fillStyle = "#0b1222"; ctx.fill();
+  }
+
+  ctx.strokeStyle = night ? "rgba(255,255,255,0.18)" : "rgba(0,0,0,0.13)";
   ctx.lineWidth = 1;
   for (const z of [30, 60]) {
     ctx.beginPath(); ctx.arc(cx, cy, z / 90 * R, 0, 2 * Math.PI); ctx.stroke();
@@ -783,15 +929,18 @@ function drawDisc() {
     ctx.lineTo(cx + R * Math.sin(a), cy - R * Math.cos(a)); ctx.stroke();
   }
 
-  ctx.strokeStyle = "#000"; ctx.lineWidth = 1.5;
+  if (night) drawStarField(ctx, xy, cur.t, STATE.lat, STATE.lon, INK);
+
+  ctx.strokeStyle = EDGE; ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.arc(cx, cy, R, 0, 2 * Math.PI); ctx.stroke();
 
-  ctx.fillStyle = "#000";
+  ctx.fillStyle = "#222";
   ctx.font = "bold 13px system-ui, sans-serif";
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
   ["N", "NE", "E", "SE", "S", "SW", "W", "NW"].forEach((nm, k) => {
     const a = k * Math.PI / 4;
-    ctx.fillText(nm, cx + (R + 20) * Math.sin(a), cy - (R + 20) * Math.cos(a));
+    const x = cx + (R + 20) * Math.sin(a), y = cy - (R + 20) * Math.cos(a);
+    if (x >= -10 && x <= S + 10 && y >= -10 && y <= S + 10) ctx.fillText(nm, x, y);
   });
 
   const drawPath = (pts, color) => {
@@ -809,27 +958,70 @@ function drawDisc() {
     }
     ctx.stroke();
   };
-  drawPath(W.moon, "#1f77b4");
-  drawPath(W.sun, "#ff7f0e");
+  drawPath(W.moon, MOON_C);
+  drawPath(W.sun, SUN_C);
 
-  const marker = (p, color) => {
+  const marker = (p, color, rad = 6.5, lw = 1.8) => {
     const zd = Math.min(90 - p.alt, 90);
     const [x, y] = xy(zd, p.az);
-    ctx.beginPath(); ctx.arc(x, y, 6.5, 0, 2 * Math.PI);
-    ctx.fillStyle = p.alt >= 0 ? color : "#fff"; ctx.fill();
-    ctx.strokeStyle = "#000"; ctx.lineWidth = 1.8; ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, y, rad, 0, 2 * Math.PI);
+    ctx.fillStyle = p.alt >= 0 ? color : (night ? "#0b1222" : "#fff"); ctx.fill();
+    ctx.strokeStyle = EDGE; ctx.lineWidth = lw; ctx.stroke();
   };
-  marker(cur.mo, "#1f77b4");
-  marker(cur.su, "#ff7f0e");
+  // Moon marker: larger, with a halo ring so it stands out from the path
+  if (cur.mo.alt >= 0) {
+    const [hx, hy] = xy(90 - cur.mo.alt, cur.mo.az);
+    ctx.beginPath(); ctx.arc(hx, hy, 15, 0, 2 * Math.PI);
+    ctx.strokeStyle = night ? "rgba(191,224,255,0.9)" : "rgba(31,119,180,0.9)";
+    ctx.lineWidth = 2.5; ctx.stroke();
+  }
+  marker(cur.mo, MOON_C, 10, 2.8);
+  marker(cur.su, SUN_C);
 
   ctx.textAlign = "left"; ctx.textBaseline = "middle";
   ctx.font = "12px system-ui, sans-serif";
-  [["Moon path", "#1f77b4", 18], ["Sun path", "#ff7f0e", 36]].forEach(([label, color, y]) => {
+  [["Moon path", MOON_C, 18], ["Sun path", SUN_C, 36]].forEach(([label, color, y]) => {
     ctx.strokeStyle = color; ctx.lineWidth = 2.8;
     ctx.beginPath(); ctx.moveTo(10, y); ctx.lineTo(32, y); ctx.stroke();
     ctx.fillStyle = "#222"; ctx.fillText(label, 38, y);
   });
+  if (night) {
+    ctx.font = "10px system-ui, sans-serif"; ctx.fillStyle = "#555";
+    ctx.fillText("Stars & planets: scroll or +/\u2212 to zoom, drag to pan, double-click to reset", 10, S - 12);
+  }
 }
+
+// Stars and planets above the horizon, labelled with name and magnitude (labels that would overlap are skipped)
+function drawStarField(ctx, xy, ms, lat, lon, INK) {
+  const objs = skyObjects(ms, lat, lon)
+    .filter(o => o.alt >= 0 && o.mag <= NAKED_EYE_MAG)
+    .sort((a, b) => ((a.kind === "planet" ? 0 : 1) - (b.kind === "planet" ? 0 : 1)) || (a.mag - b.mag));
+  const grow = Math.min(2.4, Math.sqrt(VIEW.zoom));   // text and dots grow with zoom
+  const fs = 10 * grow, half = fs * 0.6;
+  ctx.font = `${fs.toFixed(1)}px system-ui, sans-serif`;
+  ctx.textAlign = "left"; ctx.textBaseline = "middle";
+  ctx.lineWidth = Math.max(3, fs * 0.3);
+  const boxes = [];
+  for (const o of objs) {
+    const [x, y] = xy(90 - o.alt, o.az);
+    const base = o.kind === "planet" ? 3.6 : Math.max(0.9, 3.3 - 0.6 * o.mag);
+    const r = base * grow;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI);
+    ctx.fillStyle = o.color; ctx.fill();
+    if (VIEW.zoom <= 1) continue;   // at default zoom: dots only, labels appear after zooming
+    const label = `${o.name} (${o.mag.toFixed(1)})`;
+    const lx = x + r + 3;
+    const w = ctx.measureText(label).width;
+    const box = [lx, y - half, lx + w, y + half];
+    if (boxes.some(b => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue;
+    boxes.push(box);
+    ctx.strokeStyle = "rgba(11,18,34,0.85)";
+    ctx.strokeText(label, lx, y);
+    ctx.fillStyle = o.kind === "planet" ? o.color : INK;
+    ctx.fillText(label, lx, y);
+  }
+}
+
 
 function drawAltitude() {
   const ctx = altCtx, W = ALT_W, H = ALT_H;
@@ -897,147 +1089,54 @@ function drawAltitude() {
   });
 }
 
-// Draw low-zoom global equirectangular minimap with continents, day/night shadow, and zenith markers
+// Zenith map: OpenStreetMap tiles through Leaflet (zoom and pan enabled)
+function ensureZenithMap() {
+  if (zenithMap) return;
+  zenithMap = L.map("zenith-map").setView([STATE.lat, STATE.lon], 1);
+  L.tileLayer(OSM_TILE, { maxZoom: 19, attribution: OSM_ATTR }).addTo(zenithMap);
+  zenithLayers = L.layerGroup().addTo(zenithMap);
+}
+
 function drawWorldMap(subMoon, subSun) {
   if (!STATE.mapOpen) return;
-  const ctx = mapCtx, W = MAP_W, H = MAP_H;
-  const toX = (lon) => ((lon + 180) / 360) * W;
-  const toY = (lat) => ((90 - lat) / 180) * H;
-
-  ctx.clearRect(0, 0, W, H);
-
-  // Ocean background
-  ctx.fillStyle = "#e6f1fa";
-  ctx.fillRect(0, 0, W, H);
-
-  // Continents
-  ctx.fillStyle = "#d9e2dc";
-  ctx.strokeStyle = "#9ab0a3";
-  ctx.lineWidth = 0.8;
-  for (const poly of WORLD_COASTLINES) {
-    ctx.beginPath();
-    poly.forEach(([lon, lat], i) => {
-      const x = toX(lon), y = toY(lat);
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    });
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+  const legend = document.getElementById("minimap-legend");
+  if (typeof L === "undefined") {
+    legend.textContent = "Map could not load (Leaflet from CDN unavailable). Check your connection.";
+    return;
   }
+  ensureZenithMap();
+  zenithMap.invalidateSize({ animate: false });
+  zenithLayers.clearLayers();
 
-  // Day/Night terminator shading based on sub-solar point
-  const sunLatR = subSun.lat * DEG;
-  const sunLonR = subSun.lon * DEG;
-  ctx.fillStyle = "rgba(15, 28, 48, 0.14)";
-  ctx.beginPath();
-  for (let px = 0; px <= W; px += 4) {
-    const lonR = ((px / W) * 360 - 180) * DEG;
-    const cosDiff = Math.cos(lonR - sunLonR);
-    let termLatDeg;
-    if (Math.abs(Math.sin(sunLatR)) < 1e-4) {
-      termLatDeg = cosDiff >= 0 ? -90 : 90;
-    } else {
-      termLatDeg = Math.atan(-cosDiff / Math.tan(sunLatR)) / DEG;
-    }
-    const py = toY(termLatDeg);
-    if (px === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
+  // Night side shaded: terminator computed from the sub-solar point
+  const sunLatR = subSun.lat * DEG, sunLonR = subSun.lon * DEG;
+  const ring = [];
+  for (let lon = -180; lon <= 180; lon += 2) {
+    const cosDiff = Math.cos(lon * DEG - sunLonR);
+    const termLat = Math.abs(Math.sin(sunLatR)) < 1e-4
+      ? (cosDiff >= 0 ? -90 : 90)
+      : Math.atan(-cosDiff / Math.tan(sunLatR)) / DEG;
+    ring.push([termLat, lon]);
   }
-  // Close polygon toward the winter/night pole
-  const nightPoleY = subSun.lat >= 0 ? H : 0;
-  ctx.lineTo(W, nightPoleY);
-  ctx.lineTo(0, nightPoleY);
-  ctx.closePath();
-  ctx.fill();
+  const nightPole = subSun.lat >= 0 ? -90 : 90;
+  ring.push([nightPole, 180], [nightPole, -180]);
+  L.polygon(ring, { stroke: false, fillColor: "#0f1c30", fillOpacity: 0.22, interactive: false }).addTo(zenithLayers);
 
-  // Graticule grid lines (Equator, Tropics, Prime Meridian, 30°/60° intervals)
-  ctx.lineWidth = 0.7;
-  for (let lon = -150; lon <= 150; lon += 30) {
-    ctx.strokeStyle = lon === 0 ? "rgba(0,0,0,0.28)" : "rgba(0,0,0,0.09)";
-    ctx.beginPath(); ctx.moveTo(toX(lon), 0); ctx.lineTo(toX(lon), H); ctx.stroke();
-  }
-  for (let lat = -60; lat <= 60; lat += 30) {
-    ctx.strokeStyle = lat === 0 ? "rgba(0,0,0,0.32)" : "rgba(0,0,0,0.09)";
-    ctx.beginPath(); ctx.moveTo(0, toY(lat)); ctx.lineTo(W, toY(lat)); ctx.stroke();
-  }
-  // Tropics of Cancer & Capricorn (dashed)
-  ctx.save();
-  ctx.setLineDash([3, 3]);
-  ctx.strokeStyle = "rgba(180, 100, 20, 0.25)";
-  for (const tropic of [23.44, -23.44]) {
-    ctx.beginPath(); ctx.moveTo(0, toY(tropic)); ctx.lineTo(W, toY(tropic)); ctx.stroke();
-  }
-  ctx.restore();
-
-  // Helper to draw dashed great-circle / straight visual tether from observer to zeniths
-  const obsX = toX(STATE.lon), obsY = toY(STATE.lat);
-  const drawPin = (lat, lon, color, label, alignRight = false) => {
-    const x = toX(lon), y = toY(lat);
-
-    // Subtle concentric pulse ring
-    ctx.beginPath();
-    ctx.arc(x, y, 11, 0, 2 * Math.PI);
-    ctx.strokeStyle = color;
-    ctx.globalAlpha = 0.35;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-    ctx.globalAlpha = 1;
-
-    // Pin circle
-    ctx.beginPath();
-    ctx.arc(x, y, 5.5, 0, 2 * Math.PI);
-    ctx.fillStyle = color;
-    ctx.fill();
-    ctx.strokeStyle = "#fff";
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-
-    // Label tag with white halo for crisp contrast
-    ctx.font = "bold 10.5px system-ui, sans-serif";
-    ctx.textBaseline = "middle";
-    const nearRight = x > W - 95 || alignRight;
-    ctx.textAlign = nearRight ? "right" : "left";
-    const tx = nearRight ? x - 9 : x + 9;
-    const ty = y < 14 ? y + 8 : (y > H - 14 ? y - 8 : y);
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = "rgba(255,255,255,0.88)";
-    ctx.strokeText(label, tx, ty);
-    ctx.fillStyle = "#111";
-    ctx.fillText(label, tx, ty);
-  };
-
-  // Observer marker (dark emerald square/diamond)
-  ctx.save();
-  ctx.translate(obsX, obsY);
-  ctx.rotate(Math.PI / 4);
-  ctx.fillStyle = "#2ca02c";
-  ctx.strokeStyle = "#fff";
-  ctx.lineWidth = 1.5;
-  ctx.fillRect(-4.5, -4.5, 9, 9);
-  ctx.strokeRect(-4.5, -4.5, 9, 9);
-  ctx.restore();
-  ctx.font = "bold 10px system-ui, sans-serif";
-  ctx.textAlign = obsX > W - 80 ? "right" : "left";
-  ctx.textBaseline = "middle";
-  const otx = obsX > W - 80 ? obsX - 8 : obsX + 8;
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = "rgba(255,255,255,0.88)";
-  ctx.strokeText("You", otx, obsY);
-  ctx.fillStyle = "#1a5e1a";
-  ctx.fillText("You", otx, obsY);
-
-  // Sun and Moon Zenith pins
-  drawPin(subSun.lat, subSun.lon, "#ff7f0e", `Sun Zenith (${subSun.lat.toFixed(1)}°, ${subSun.lon.toFixed(1)}°)`);
-  drawPin(subMoon.lat, subMoon.lon, "#1f77b4", `Moon Zenith (${subMoon.lat.toFixed(1)}°, ${subMoon.lon.toFixed(1)}°)`);
+  L.circleMarker([subSun.lat, subSun.lon], { radius: 8, color: "#000", weight: 1.2, fillColor: "#ff7f0e", fillOpacity: 1 })
+    .bindTooltip("Sun zenith", { permanent: true, direction: "right" }).addTo(zenithLayers);
+  L.circleMarker([subMoon.lat, subMoon.lon], { radius: 8, color: "#000", weight: 1.2, fillColor: "#1f77b4", fillOpacity: 1 })
+    .bindTooltip("Moon zenith", { permanent: true, direction: "right" }).addTo(zenithLayers);
+  L.circleMarker([STATE.lat, STATE.lon], { radius: 7, color: "#fff", weight: 1.5, fillColor: "#2ca02c", fillOpacity: 1 })
+    .bindTooltip("You", { permanent: true, direction: "right" }).addTo(zenithLayers);
 
   const distSun = Math.round(haversineKm(STATE.lat, STATE.lon, subSun.lat, subSun.lon));
   const distMoon = Math.round(haversineKm(STATE.lat, STATE.lon, subMoon.lat, subMoon.lon));
-  document.getElementById("minimap-legend").innerHTML =
-    `<span><strong style="color:#ff7f0e;">● Sun Zenith:</strong> ${distSun.toLocaleString()} km away</span>` +
-    `<span><strong style="color:#1f77b4;">● Moon Zenith:</strong> ${distMoon.toLocaleString()} km away</span>` +
-    `<span><strong style="color:#2ca02c;">◆ Observer:</strong> ${STATE.lat.toFixed(2)}°, ${STATE.lon.toFixed(2)}°</span>`;
+  legend.innerHTML =
+    `<span><strong style="color:#ff7f0e;">&#9679; Sun Zenith:</strong> ${distSun.toLocaleString()} km away</span>` +
+    `<span><strong style="color:#1f77b4;">&#9679; Moon Zenith:</strong> ${distMoon.toLocaleString()} km away</span>` +
+    `<span><strong style="color:#2ca02c;">&#9679; Observer:</strong> ${STATE.lat.toFixed(2)}&deg;, ${STATE.lon.toFixed(2)}&deg;</span>`;
 }
+
 
 // ---------------------------------------------------------------- app logic
 
@@ -1060,6 +1159,11 @@ function showIndex(i, exactMs = null) {
   drawAltitude();
   drawWorldMap(subMoon, subSun);
 
+  {
+    const span = S.sunsetNext - S.sunset;
+    const pct = Math.min(100, Math.max(0, (t - S.sunset) / span * 100));
+    document.getElementById("time-pct").textContent = `${pct.toFixed(2)}%`;
+  }
   document.getElementById("info").innerHTML =
     `<div class="info-header">` +
       `<strong>${fmtFull(t, S.offH)} ${tzLabel(S.offH)}</strong>` +
@@ -1143,6 +1247,7 @@ function onRecalc() {
     const { lat, lon } = parseCoords(document.getElementById("coords").value);
     const { y, mo, d } = parseDate(document.getElementById("date").value);
     recalc(lat, lon, y, mo, d);
+    saveCoords(lat, lon);
     setStatus("");
   } catch (err) {
     setStatus(`Error: ${err.message}`);
@@ -1176,12 +1281,127 @@ function onNow() {
   }
 }
 
+// ---------------------------------------------------------------- coordinates, picker, zoom
+
+function loadSavedCoords() {
+  try {
+    const raw = localStorage.getItem(COORD_KEY);
+    if (raw) {
+      const c = JSON.parse(raw);
+      if (Number.isFinite(c.lat) && Number.isFinite(c.lon)) return c;
+    }
+  } catch (e) { /* storage blocked: fall back to memory */ }
+  return MEM_STORE.coords;
+}
+
+function saveCoords(lat, lon) {
+  MEM_STORE.coords = { lat, lon };
+  try { localStorage.setItem(COORD_KEY, JSON.stringify({ lat, lon })); } catch (e) { /* in-memory only */ }
+}
+
+function applyCoords(lat, lon) {
+  document.getElementById("coords").value = `${lat.toFixed(6)}, ${lon.toFixed(6)}`;
+  onRecalc();
+  if (pickerMarker) pickerMarker.setLatLng([lat, lon]);
+  const legend = document.getElementById("picker-legend");
+  if (legend) legend.textContent = `Selected: ${lat.toFixed(6)}, ${lon.toFixed(6)}`;
+}
+
+function ensurePickerMap() {
+  if (pickerMap || typeof L === "undefined") return;
+  pickerMap = L.map("picker-map").setView([STATE.lat, STATE.lon], 4);
+  L.tileLayer(OSM_TILE, { maxZoom: 19, attribution: OSM_ATTR }).addTo(pickerMap);
+  pickerMarker = L.circleMarker([STATE.lat, STATE.lon], { radius: 7, color: "#fff", weight: 2, fillColor: "#2ca02c", fillOpacity: 1 }).addTo(pickerMap);
+  pickerMap.on("click", (e) => applyCoords(e.latlng.lat, e.latlng.lng));
+}
+
+function togglePicker(force) {
+  const card = document.getElementById("picker-card");
+  const open = force === undefined ? !card.classList.contains("open") : force;
+  card.classList.toggle("open", open);
+  if (!open) return;
+  if (typeof L === "undefined") { setStatus("Map could not load (Leaflet unavailable)."); return; }
+  ensurePickerMap();
+  pickerMap.invalidateSize({ animate: false });
+  pickerMap.setView([STATE.lat, STATE.lon], pickerMap.getZoom());
+  pickerMarker.setLatLng([STATE.lat, STATE.lon]);
+  document.getElementById("picker-legend").textContent = `Current: ${STATE.lat.toFixed(6)}, ${STATE.lon.toFixed(6)}`;
+}
+
+function useGps() {
+  if (!navigator.geolocation) { setStatus("GPS is not available in this browser."); return; }
+  setStatus("Getting GPS position...");
+  navigator.geolocation.getCurrentPosition(
+    (pos) => { setStatus(""); applyCoords(pos.coords.latitude, pos.coords.longitude); },
+    (err) => setStatus(`GPS error: ${err.message}`),
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }
+  );
+}
+
+function setupDiscInteraction() {
+  const S = DISC_SIZE, canvas = document.getElementById("disc");
+  const redraw = () => { if (STATE.win) drawDisc(); };
+  const clampView = () => {
+    if (VIEW.zoom <= 1) { VIEW.zoom = 1; VIEW.panX = 0; VIEW.panY = 0; return; }
+    const lim = VIEW.zoom * (S / 2 - 42);
+    VIEW.panX = Math.max(-lim, Math.min(lim, VIEW.panX));
+    VIEW.panY = Math.max(-lim, Math.min(lim, VIEW.panY));
+  };
+  const zoomAt = (mx, my, factor) => {
+    const z = Math.min(12, Math.max(1, VIEW.zoom * factor));
+    const ux = (mx - S / 2 - VIEW.panX) / VIEW.zoom;
+    const uy = (my - S / 2 - VIEW.panY) / VIEW.zoom;
+    VIEW.zoom = z;
+    VIEW.panX = mx - S / 2 - ux * z;
+    VIEW.panY = my - S / 2 - uy * z;
+    clampView(); redraw();
+  };
+  const toCanvas = (e) => {
+    const r = canvas.getBoundingClientRect();
+    return [(e.clientX - r.left) * S / r.width, (e.clientY - r.top) * S / r.height];
+  };
+  const resetView = () => { VIEW.zoom = 1; VIEW.panX = 0; VIEW.panY = 0; redraw(); };
+
+  canvas.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const [mx, my] = toCanvas(e);
+    zoomAt(mx, my, e.deltaY < 0 ? 1.2 : 1 / 1.2);
+  }, { passive: false });
+
+  let last = null;
+  canvas.addEventListener("pointerdown", (e) => {
+    last = [e.clientX, e.clientY];
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (!last) return;
+    const k = S / canvas.getBoundingClientRect().width;
+    VIEW.panX += (e.clientX - last[0]) * k;
+    VIEW.panY += (e.clientY - last[1]) * k;
+    last = [e.clientX, e.clientY];
+    clampView(); redraw();
+  });
+  const endDrag = () => { last = null; };
+  canvas.addEventListener("pointerup", endDrag);
+  canvas.addEventListener("pointercancel", endDrag);
+  canvas.addEventListener("dblclick", resetView);
+
+  document.getElementById("zoom-in").addEventListener("click", () => zoomAt(S / 2, S / 2, 1.25));
+  document.getElementById("zoom-out").addEventListener("click", () => zoomAt(S / 2, S / 2, 1 / 1.25));
+  document.getElementById("zoom-reset").addEventListener("click", resetView);
+}
+
 function init() {
   discCtx = setupCanvas(document.getElementById("disc"), DISC_SIZE, DISC_SIZE);
   altCtx = setupCanvas(document.getElementById("alt"), ALT_W, ALT_H);
-  mapCtx = setupCanvas(document.getElementById("worldmap"), MAP_W, MAP_H);
+  setupDiscInteraction();
 
-  const p = localParts(Date.now(), Math.round(DEFAULT_LON / 15));
+  const saved = loadSavedCoords();
+  if (saved) {
+    STATE.lat = saved.lat; STATE.lon = saved.lon;
+    document.getElementById("coords").value = `${saved.lat}, ${saved.lon}`;
+  }
+  const p = localParts(Date.now(), Math.round(STATE.lon / 15));
   document.getElementById("date").value = `${p.y}-${pad(p.mo + 1)}-${pad(p.d)}`;
 
   document.getElementById("recalc").addEventListener("click", onRecalc);
@@ -1192,6 +1412,9 @@ function init() {
     const btn = document.getElementById("toggle-map");
     if (btn) btn.textContent = "Show zeniths on map";
   });
+  document.getElementById("coord-map-btn").addEventListener("click", () => togglePicker());
+  document.getElementById("close-picker").addEventListener("click", () => togglePicker(false));
+  document.getElementById("gps-btn").addEventListener("click", useGps);
   document.getElementById("coords").addEventListener("keydown", (e) => { if (e.key === "Enter") onRecalc(); });
   document.getElementById("date").addEventListener("keydown", (e) => { if (e.key === "Enter") onRecalc(); });
   document.getElementById("slider").addEventListener("input", (e) => showIndex(+e.target.value));

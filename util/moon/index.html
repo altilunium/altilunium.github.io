@@ -45,27 +45,23 @@
     display: flex;
     justify-content: center;
     align-items: center;
+    width: 100%;
     height: 100%;
+    min-width: 0;
     min-height: 0;
     background: #fff;
     border: 1px solid #e2e2e2;
     border-radius: 6px;
     padding: 6px;
   }
-  #disc {
-    max-width: 100%;
-    max-height: calc(100vh - 64px);
-    aspect-ratio: 1 / 1;
-    width: auto;
-    height: auto;
-    display: block;
-  }
   .side {
     display: flex;
     flex-direction: column;
     gap: 7px;
+    width: 100%;
     height: 100%;
     justify-content: space-between;
+    min-width: 0;
     min-height: 0;
     overflow-y: auto;
   }
@@ -74,6 +70,7 @@
     border: 1px solid #e2e2e2;
     border-radius: 6px;
     padding: 8px 10px;
+    min-width: 0;
   }
   .info {
     font-size: 12px;
@@ -210,6 +207,7 @@
     display: block;
     width: 100%;
     height: auto;
+    aspect-ratio: 600 / 180;
     max-height: 175px;
   }
   .controls {
@@ -240,31 +238,58 @@
   .hint { color: #666; }
   #status { color: #b22222; font-weight: 500; }
 
-  @media (max-width: 780px) {
-    html, body { height: auto; }
-    .main { grid-template-columns: 1fr; }
-    #disc { max-height: 360px; }
-  }
   /* ---- coordinate map, zenith map, zoomable sky ---- */
   .coord-wrap { position: relative; flex: 1 1 170px; display: flex; min-width: 0; }
   .coord-wrap #coords { flex: 1; min-width: 0; padding-right: 30px; }
   .coord-map-btn { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); padding: 1px 6px; font-size: 13px; line-height: 1.4; background: #f0f7fc; border: 1px solid #c5e0f5; border-radius: 3px; }
   .coord-map-btn:hover { background: #e1f0fa; }
-  #time-pct { font-variant-numeric: tabular-nums; font-size: 12px; font-weight: 600; min-width: 62px; text-align: right; color: #333; }
+  #time-pct { font-variant-numeric: tabular-nums; font-size: 12px; font-weight: 700; min-width: 52px; text-align: right; color: #1f4e78; }
   #zenith-map, #picker-map { width: 100%; height: 280px; border: 1px solid #d8e2ec; border-radius: 4px; }
   #picker-map { height: 260px; }
   #picker-card { display: none; padding: 7px 9px; background: #fcfdfe; border-color: #cfe2f3; }
   #picker-card.open { display: block; }
   .map-actions { display: flex; gap: 6px; align-items: center; }
   .gps-btn { color: #1f77b4; background: #f0f7fc; border: 1px solid #c5e0f5; font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 4px; }
-  #disc-holder { position: relative; width: min(100%, calc(100vh - 64px)); aspect-ratio: 1 / 1; }
-  #disc { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+  #disc-holder {
+    position: relative;
+    width: min(100%, calc(100vh - 64px));
+    max-width: 100%;
+    aspect-ratio: 1 / 1;
+    flex-shrink: 0;
+  }
+  #disc {
+    width: 100%;
+    height: 100%;
+    display: block;
+    cursor: grab;
+    touch-action: none;
+  }
   .zoom-ctrl { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 4px; }
   .zoom-ctrl button { width: 28px; padding: 2px 0; font-size: 14px; line-height: 1.2; background: rgba(255,255,255,0.92); }
   #shadow-card { display: none; }
   #shadow-card.open { display: block; }
-  #shadow { display: block; width: 100%; height: auto; }
-  @media (max-width: 780px) { #disc-holder { width: min(100%, 360px); } }
+  #shadow { display: block; width: 100%; height: auto; aspect-ratio: 560 / 170; }
+
+  @media (max-width: 780px) {
+    html, body { height: auto; min-height: 100%; }
+    body { padding: 8px 10px; }
+    .main {
+      display: flex;
+      flex-direction: column;
+    }
+    .disc-wrap {
+      height: auto;
+      padding: 8px;
+    }
+    #disc-holder {
+      width: min(100%, 380px);
+      height: auto;
+    }
+    .side {
+      height: auto;
+      overflow-y: visible;
+    }
+  }
 </style>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -321,7 +346,7 @@
       <div class="row">
         <label for="slider">Time</label>
         <input id="slider" type="range" min="0" max="0" value="0" step="1">
-        <span id="time-pct">0.00%</span>
+        <span id="time-pct" title="Shalat interval progress">--</span>
       </div>
 
       <div class="row">
@@ -359,6 +384,8 @@ const DEFAULT_LAT = -6.297336;   // Bekasi, Indonesia
 const DEFAULT_LON = 106.984598;
 
 const SUN_RISE_SET_ALT = -0.833; // refraction-corrected sunrise/sunset altitude (degrees)
+const SUBUH_ALT = -20.0;         // Subuh solar altitude (z = 110° in shoreltime.pyw)
+const ISYA_ALT = -18.0;          // Isya solar altitude (z = 108° in shoreltime.pyw)
 const SAMPLE_MIN = 5;            // timeline sampling interval (minutes)
 const MS_MIN = 60000;
 const MS_DAY = 86400000;
@@ -419,44 +446,21 @@ function sunRevolutionState(ms) {
   const { dec, eclLongDeg } = sunEquatorial(ms);
   const decDeg = dec / DEG;
 
-  // Tropical year progress starting at Vernal Equinox (0° ecliptic longitude)
   const yearProgressPct = (eclLongDeg / 360) * 100;
-
-  // Determine current astronomical quarter (0: Mar Eq -> Jun Sol, 1: Jun Sol -> Sep Eq, 2: Sep Eq -> Dec Sol, 3: Dec Sol -> Mar Eq)
   const quarterIdx = Math.floor(eclLongDeg / 90);
   const quarterStartDeg = quarterIdx * 90;
   const quarterEndDeg = (quarterIdx + 1) * 90;
   const quarterProgressPct = ((eclLongDeg - quarterStartDeg) / 90) * 100;
 
-  const meanRateDegPerDay = 360 / TROPICAL_YEAR_DAYS; // ~0.9856474 deg/day
+  const meanRateDegPerDay = 360 / TROPICAL_YEAR_DAYS;
   const daysSinceCardinal = (eclLongDeg - quarterStartDeg) / meanRateDegPerDay;
   const daysToNextCardinal = (quarterEndDeg - eclLongDeg) / meanRateDegPerDay;
 
   const quarters = [
-    {
-      from: "Mar Equinox",
-      to: "Jun Solstice",
-      seasonN: "Spring (N)",
-      seasonS: "Autumn (S)"
-    },
-    {
-      from: "Jun Solstice",
-      to: "Sep Equinox",
-      seasonN: "Summer (N)",
-      seasonS: "Winter (S)"
-    },
-    {
-      from: "Sep Equinox",
-      to: "Dec Solstice",
-      seasonN: "Autumn (N)",
-      seasonS: "Spring (S)"
-    },
-    {
-      from: "Dec Solstice",
-      to: "Mar Equinox",
-      seasonN: "Winter (N)",
-      seasonS: "Summer (S)"
-    }
+    { from: "Mar Equinox", to: "Jun Solstice", seasonN: "Spring (N)", seasonS: "Autumn (S)" },
+    { from: "Jun Solstice", to: "Sep Equinox", seasonN: "Summer (N)", seasonS: "Winter (S)" },
+    { from: "Sep Equinox", to: "Dec Solstice", seasonN: "Autumn (N)", seasonS: "Spring (S)" },
+    { from: "Dec Solstice", to: "Mar Equinox", seasonN: "Winter (N)", seasonS: "Summer (S)" }
   ];
 
   const q = quarters[quarterIdx];
@@ -483,7 +487,6 @@ function moonEquatorial(ms) {
   const M  = norm(357.5291092 + 35999.0502909 * T);
   const Mp = norm(134.9633964 + 477198.8675055 * T);
   const F  = norm(93.2720950 + 483202.0175233 * T);
-  // Mean longitude of Moon's ascending node (Omega), retrogrades 360° every ~18.613 years
   const omegaDeg = norm(125.04452 - 1934.136261 * T);
 
   const lonTerms = [
@@ -512,12 +515,10 @@ function moonEquatorial(ms) {
   return { dec, ra, gmst, lam, lamDeg, betDeg, T, D, F, omegaDeg };
 }
 
-// Detailed Moon orbital, phase, and 18.6-year nodal cycle state
 function moonOrbitalState(ms) {
   const { lam, betDeg, T, F, omegaDeg } = moonEquatorial(ms);
   const norm = (x) => mod(x, 360);
 
-  // Synodic phase angle (elongation from Sun)
   const sunLonDeg = norm(280.466 + 36000.770 * T + 1.915 * Math.sin(DEG * norm(357.529 + 35999.050 * T)));
   const elongDeg = norm((lam / DEG) - sunLonDeg);
   const synodicPct = (elongDeg / 360) * 100;
@@ -532,7 +533,6 @@ function moonOrbitalState(ms) {
   else if (elongDeg >= 247.5 && elongDeg < 292.5) phaseName = "Last Quarter";
   else if (elongDeg >= 292.5 && elongDeg < 337.5) phaseName = "Waning Crescent";
 
-  // 18.61-year Nodal Precession Cycle (Omega regresses 360° -> 0° between Major Lunar Standstills)
   const nodalCyclePct = (mod(360 - omegaDeg, 360) / 360) * 100;
   const yearsFromMajorStandstill = (mod(360 - omegaDeg, 360) / 360) * NODAL_PERIOD_YEARS;
 
@@ -542,7 +542,6 @@ function moonOrbitalState(ms) {
   else if (omegaDeg > 180) standstillRegime = "Regressing toward Major Standstill";
   else standstillRegime = "Regressing toward Minor Standstill";
 
-  // Draconic Month (Argument of Latitude F: 0° = Ascending Node ☊, 180° = Descending Node ☋)
   const draconicPct = (F / 360) * 100;
   const hemiLabel = betDeg >= 0 ? "North of ecliptic" : "South of ecliptic";
   let nextNodeLabel, degToNode;
@@ -572,7 +571,6 @@ function moonOrbitalState(ms) {
   };
 }
 
-// Sub-lunar geographic coordinates where Moon is directly overhead (alt = 90°, az = 0°).
 function moonSublunarPoint(ms) {
   const { dec, ra, gmst } = moonEquatorial(ms);
   const lat = dec / DEG;
@@ -611,13 +609,13 @@ function sunAltAz(latDeg, lonDeg, ms) {
   return { alt: alt / DEG, az: mod(az, 2 * Math.PI) / DEG };
 }
 
-// ---------------------------------------------------------------- sun events
+// ---------------------------------------------------------------- sun & shalat events
 
-function refineCrossing(latDeg, lonDeg, kind, lo, hi) {
+function refineCrossing(latDeg, lonDeg, kind, lo, hi, targetAlt = SUN_RISE_SET_ALT) {
   for (let k = 0; k < 20; k++) {
     const mid = lo + (hi - lo) / 2;
-    const below = sunAltAz(latDeg, lonDeg, mid).alt <= SUN_RISE_SET_ALT;
-    if (kind === "sunset") {
+    const below = sunAltAz(latDeg, lonDeg, mid).alt <= targetAlt;
+    if (kind === "sunset" || kind === "down") {
       if (below) hi = mid; else lo = mid;
     } else {
       if (below) lo = mid; else hi = mid;
@@ -640,9 +638,9 @@ function findSunEvents(latDeg, lonDeg, y, mo, d, offH) {
     const [t0, a0] = samples[i];
     const [t1, a1] = samples[i + 1];
     if (a0 > SUN_RISE_SET_ALT && SUN_RISE_SET_ALT >= a1) {
-      events.push({ kind: "sunset", t: refineCrossing(latDeg, lonDeg, "sunset", t0, t1) });
+      events.push({ kind: "sunset", t: refineCrossing(latDeg, lonDeg, "sunset", t0, t1, SUN_RISE_SET_ALT) });
     } else if (a0 <= SUN_RISE_SET_ALT && SUN_RISE_SET_ALT < a1) {
-      events.push({ kind: "sunrise", t: refineCrossing(latDeg, lonDeg, "sunrise", t0, t1) });
+      events.push({ kind: "sunrise", t: refineCrossing(latDeg, lonDeg, "sunrise", t0, t1, SUN_RISE_SET_ALT) });
     }
   }
   return events;
@@ -664,6 +662,103 @@ function findWindow(latDeg, lonDeg, y, mo, d, offH) {
   return { sunset, sunrise, sunsetNext: nextSunsets[0] };
 }
 
+// Compute sorted prayer boundaries [ { code, name, t }, ... ] across [sunset - 24h, sunsetNext + 24h]
+// Codes: su = Subuh (-20°), zh = Zuhur (midday + 2m), as = Asr (shadow = 1x height), ma = Maghrib (sunset + 2m), is = Isya (-18°)
+function computeShalatTimes(latDeg, lonDeg, sunset, sunsetNext) {
+  const rangeStart = sunset - MS_DAY;
+  const rangeEnd = sunsetNext + MS_DAY;
+  const step = 2 * MS_MIN;
+
+  const rises = [];
+  const sets = [];
+  const suList = [];
+  const isList = [];
+
+  let prevT = rangeStart;
+  let prevAlt = sunAltAz(latDeg, lonDeg, prevT).alt;
+
+  for (let t = rangeStart + step; t <= rangeEnd; t += step) {
+    const alt = sunAltAz(latDeg, lonDeg, t).alt;
+
+    if (prevAlt <= SUN_RISE_SET_ALT && alt > SUN_RISE_SET_ALT) {
+      rises.push(refineCrossing(latDeg, lonDeg, "up", prevT, t, SUN_RISE_SET_ALT));
+    } else if (prevAlt > SUN_RISE_SET_ALT && alt <= SUN_RISE_SET_ALT) {
+      sets.push(refineCrossing(latDeg, lonDeg, "down", prevT, t, SUN_RISE_SET_ALT));
+    }
+
+    if (prevAlt <= SUBUH_ALT && alt > SUBUH_ALT) {
+      suList.push(refineCrossing(latDeg, lonDeg, "up", prevT, t, SUBUH_ALT));
+    }
+
+    if (prevAlt > ISYA_ALT && alt <= ISYA_ALT) {
+      isList.push(refineCrossing(latDeg, lonDeg, "down", prevT, t, ISYA_ALT));
+    }
+
+    prevT = t;
+    prevAlt = alt;
+  }
+
+  const events = [];
+  for (const t of suList) events.push({ code: "su", name: "Subuh", t });
+  for (const t of sets) events.push({ code: "ma", name: "Maghrib", t: t + 2 * MS_MIN });
+  for (const t of isList) events.push({ code: "is", name: "Isya", t });
+
+  // Pair each sunrise with the following sunset for Zuhur and Asr
+  const latR = latDeg * DEG;
+  for (const sr of rises) {
+    const ss = sets.find(s => s > sr && s - sr < MS_DAY);
+    if (!ss) continue;
+
+    const midday = (sr + ss) / 2;
+    events.push({ code: "zh", name: "Zuhur", t: midday + 2 * MS_MIN });
+
+    // Asr: shadow length = 1x object height => tan(alt) = 1 / (tan(|dec - phi|) + 1)
+    const dec = sunEquatorial(midday).dec;
+    const zd = Math.abs(dec - latR);
+    const asrAlt = Math.atan(1 / (Math.tan(zd) + 1)) / DEG;
+
+    let pT = midday;
+    let pA = sunAltAz(latDeg, lonDeg, pT).alt;
+    for (let t = midday + step; t <= ss; t += step) {
+      const a = sunAltAz(latDeg, lonDeg, t).alt;
+      if (pA > asrAlt && a <= asrAlt) {
+        events.push({ code: "as", name: "Asr", t: refineCrossing(latDeg, lonDeg, "down", pT, t, asrAlt) });
+        break;
+      }
+      pT = t;
+      pA = a;
+    }
+  }
+
+  events.sort((a, b) => a.t - b.t);
+  return events;
+}
+
+function getShalatLabel(t, shalatEvents, offH) {
+  if (!shalatEvents || shalatEvents.length < 2) return { label: "--", title: "Prayer times unavailable" };
+
+  let prev = null;
+  let next = null;
+  for (let i = 0; i < shalatEvents.length; i++) {
+    if (shalatEvents[i].t <= t) {
+      prev = shalatEvents[i];
+    } else {
+      next = shalatEvents[i];
+      break;
+    }
+  }
+
+  if (!prev || !next || next.t <= prev.t) {
+    return { label: "--", title: "Out of prayer range" };
+  }
+
+  const pct = Math.min(100, Math.max(0, Math.round(((t - prev.t) / (next.t - prev.t)) * 100)));
+  return {
+    label: `${prev.code}${pct}`,
+    title: `${prev.name} (${fmtHM(prev.t, offH)}) -> ${next.name} (${fmtHM(next.t, offH)}): ${pct}%`
+  };
+}
+
 function computeWindow(latDeg, lonDeg, y, mo, d) {
   const offH = Math.round(lonDeg / 15);
   const w = findWindow(latDeg, lonDeg, y, mo, d, offH);
@@ -678,6 +773,7 @@ function computeWindow(latDeg, lonDeg, y, mo, d) {
     sunset: w.sunset,
     sunrise: w.sunrise,
     sunsetNext: w.sunsetNext,
+    shalat: computeShalatTimes(latDeg, lonDeg, w.sunset, w.sunsetNext),
     times,
     moon: times.map(t => moonAltAzIllum(latDeg, lonDeg, t)),
     sun: times.map(t => sunAltAz(latDeg, lonDeg, t)),
@@ -734,15 +830,14 @@ function parseDate(text) {
 // ---------------------------------------------------------------- drawing
 
 // ---------------------------------------------------------------- stars & planets
-const NIGHT_SUN_ALT = -6;      // sun below this altitude (deg) counts as night: star map shown
-const NAKED_EYE_MAG = 6.0;     // faintest object drawn
-const VIEW = { zoom: 1, panX: 0, panY: 0 };   // disc zoom / pan state
+const NIGHT_SUN_ALT = -6;
+const NAKED_EYE_MAG = 6.0;
+const VIEW = { zoom: 1, panX: 0, panY: 0 };
 const OSM_TILE = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const OSM_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 const COORD_KEY = "moonSunSky.coords";
-const MEM_STORE = { coords: null };   // fallback when localStorage is blocked
+const MEM_STORE = { coords: null };
 
-// Curated bright named stars: [name, RA J2000 (deg), Dec J2000 (deg), visual magnitude]
 const STARS = [
   ["Sirius",101.287,-16.716,-1.46],["Canopus",95.988,-52.696,-0.74],["Arcturus",213.915,19.182,-0.05],
   ["Alpha Centauri",219.900,-60.834,-0.27],["Vega",279.234,38.784,0.03],["Capella",79.172,45.998,0.08],
@@ -778,7 +873,6 @@ const STARS = [
   ["Tarazed",296.565,10.613,2.72],["Gienah",311.550,33.970,2.46],["Algol",47.042,40.956,2.12],
 ];
 
-// Orbital elements (Paul Schlyter's low-precision formulas); each value is [base, rate per day]
 const SUN_EL = { N:[0,0], i:[0,0], w:[282.9404,4.70935e-5], a:1, e:[0.016709,-1.151e-9], M:[356.0470,0.9856002585] };
 const PLANETS = {
   Mercury: { N:[48.3313,3.24587e-5], i:[7.0047,5.00e-8], w:[29.1241,1.01444e-5], a:0.387098, e:[0.205635,5.59e-10], M:[168.6562,4.0923344368], color:"#b8a88f",
@@ -790,7 +884,7 @@ const PLANETS = {
   Jupiter: { N:[100.4542,2.76854e-5], i:[1.3030,-1.557e-7], w:[273.8777,1.64505e-5], a:5.20256, e:[0.048498,4.469e-9], M:[19.8950,0.0830853001], color:"#f0d3a0",
     mag: (rd, p) => -9.40 + 5 * Math.log10(rd) + 0.005 * p },
   Saturn: { N:[113.6634,2.38980e-5], i:[2.4886,-1.081e-7], w:[339.3939,2.97661e-5], a:9.55475, e:[0.055546,-9.499e-9], M:[316.9670,0.0334442282], color:"#f2e3b0",
-    mag: (rd, p) => -8.88 + 5 * Math.log10(rd) + 0.044 * p },   // ring contribution ignored
+    mag: (rd, p) => -8.88 + 5 * Math.log10(rd) + 0.044 * p },
 };
 
 function precessJ2000(raDeg, decDeg, ms) {
@@ -827,10 +921,9 @@ function heliocentricEcl(el, d) {
   };
 }
 
-// Geocentric equatorial RA/Dec (of date) and approximate visual magnitude for the naked-eye planets
 function planetPositions(ms) {
   const d = julianDay(ms) - 2451543.5;
-  const s = heliocentricEcl(SUN_EL, d);           // Sun as seen from Earth (ecliptic)
+  const s = heliocentricEcl(SUN_EL, d);
   const eps = (23.4393 - 3.563e-7 * d) * DEG;
   return Object.entries(PLANETS).map(([name, el]) => {
     const p = heliocentricEcl(el, d);
@@ -879,6 +972,7 @@ const STATE = {
 };
 let discCtx = null, altCtx = null;
 let zenithMap = null, zenithLayers = null, pickerMap = null, pickerMarker = null;
+let lastDpr = 0;
 
 function currentMoment() {
   const W = STATE.win;
@@ -901,15 +995,34 @@ function currentMoment() {
 }
 
 function setupCanvas(canvas, w, h) {
-  const dpr = window.devicePixelRatio || 1;
-  canvas.width = w * dpr;
-  canvas.height = h * dpr;
+  const dpr = Math.max(1, window.devicePixelRatio || 1);
+  const bw = Math.round(w * dpr);
+  const bh = Math.round(h * dpr);
+  if (canvas.width !== bw || canvas.height !== bh) {
+    canvas.width = bw;
+    canvas.height = bh;
+  }
   const ctx = canvas.getContext("2d");
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   return ctx;
 }
 
+function syncCanvases(force = false) {
+  const dpr = Math.max(1, window.devicePixelRatio || 1);
+  const discEl = document.getElementById("disc");
+  const altEl = document.getElementById("alt");
+  const shadowEl = document.getElementById("shadow");
+
+  if (force || dpr !== lastDpr || !discCtx || discEl.width !== Math.round(DISC_SIZE * dpr)) {
+    lastDpr = dpr;
+    discCtx = setupCanvas(discEl, DISC_SIZE, DISC_SIZE);
+    altCtx = setupCanvas(altEl, ALT_W, ALT_H);
+    shadowCtx = setupCanvas(shadowEl, SH_W, SH_H);
+  }
+}
+
 function drawDisc() {
+  syncCanvases();
   const ctx = discCtx, S = DISC_SIZE;
   const R = (S / 2 - 42) * VIEW.zoom;
   const cx = S / 2 + VIEW.panX, cy = S / 2 + VIEW.panY;
@@ -981,7 +1094,6 @@ function drawDisc() {
     ctx.fillStyle = p.alt >= 0 ? color : (night ? "#0b1222" : "#fff"); ctx.fill();
     ctx.strokeStyle = EDGE; ctx.lineWidth = lw; ctx.stroke();
   };
-  // Moon marker: larger, with a halo ring so it stands out from the path
   if (cur.mo.alt >= 0) {
     const [hx, hy] = xy(90 - cur.mo.alt, cur.mo.az);
     ctx.beginPath(); ctx.arc(hx, hy, 15, 0, 2 * Math.PI);
@@ -1004,12 +1116,11 @@ function drawDisc() {
   }
 }
 
-// Stars and planets above the horizon, labelled with name and magnitude (labels that would overlap are skipped)
 function drawStarField(ctx, xy, ms, lat, lon, INK) {
   const objs = skyObjects(ms, lat, lon)
     .filter(o => o.alt >= 0 && o.mag <= NAKED_EYE_MAG)
     .sort((a, b) => ((a.kind === "planet" ? 0 : 1) - (b.kind === "planet" ? 0 : 1)) || (a.mag - b.mag));
-  const grow = Math.min(2.4, Math.sqrt(VIEW.zoom));   // text and dots grow with zoom
+  const grow = Math.min(2.4, Math.sqrt(VIEW.zoom));
   const fs = 10 * grow, half = fs * 0.6;
   ctx.font = `${fs.toFixed(1)}px system-ui, sans-serif`;
   ctx.textAlign = "left"; ctx.textBaseline = "middle";
@@ -1021,7 +1132,7 @@ function drawStarField(ctx, xy, ms, lat, lon, INK) {
     const r = base * grow;
     ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI);
     ctx.fillStyle = o.color; ctx.fill();
-    if (VIEW.zoom <= 1) continue;   // at default zoom: dots only, labels appear after zooming
+    if (VIEW.zoom <= 1) continue;
     const label = `${o.name} (${o.mag.toFixed(1)})`;
     const lx = x + r + 3;
     const w = ctx.measureText(label).width;
@@ -1035,8 +1146,8 @@ function drawStarField(ctx, xy, ms, lat, lon, INK) {
   }
 }
 
-
 function drawAltitude() {
+  syncCanvases();
   const ctx = altCtx, W = ALT_W, H = ALT_H;
   const L = 44, Rm = 12, T = 20, B = 34;
   const S = STATE.win;
@@ -1102,7 +1213,6 @@ function drawAltitude() {
   });
 }
 
-// Zenith map: OpenStreetMap tiles through Leaflet (zoom and pan enabled)
 function ensureZenithMap() {
   if (zenithMap) return;
   zenithMap = L.map("zenith-map").setView([STATE.lat, STATE.lon], 1);
@@ -1121,7 +1231,6 @@ function drawWorldMap(subMoon, subSun) {
   zenithMap.invalidateSize({ animate: false });
   zenithLayers.clearLayers();
 
-  // Night side shaded: terminator computed from the sub-solar point
   const sunLatR = subSun.lat * DEG, sunLonR = subSun.lon * DEG;
   const ring = [];
   for (let lon = -180; lon <= 180; lon += 2) {
@@ -1174,17 +1283,18 @@ function showIndex(i, exactMs = null) {
   drawShadow();
 
   {
-    const span = S.sunsetNext - S.sunset;
-    const pct = Math.min(100, Math.max(0, (t - S.sunset) / span * 100));
-    document.getElementById("time-pct").textContent = `${pct.toFixed(2)}%`;
+    const shalat = getShalatLabel(t, S.shalat, S.offH);
+    const pctEl = document.getElementById("time-pct");
+    pctEl.textContent = shalat.label;
+    pctEl.title = shalat.title;
   }
+
   document.getElementById("info").innerHTML =
     `<div class="info-header">` +
       `<strong>${fmtFull(t, S.offH)} ${tzLabel(S.offH)}</strong>` +
       `<span style="color:#666;font-size:11px;">JD ${julianDay(t).toFixed(3)}</span>` +
     `</div>` +
 
-    // Sun Section
     `<div class="stat-section">` +
       `<div class="stat-title"><span class="dot-badge" style="background:#ff7f0e;"></span>` +
       `<span>Sun: alt ${su.alt.toFixed(1)}° (${sunUp ? "above" : "below"}), az ${su.az.toFixed(1)}° &bull; ${sunState.seasonLabel}</span></div>` +
@@ -1199,7 +1309,6 @@ function showIndex(i, exactMs = null) {
       `<div class="progress-track"><div class="progress-fill" style="width:${sunState.quarterProgressPct.toFixed(1)}%;background:#ff7f0e;"></div></div>` +
     `</div>` +
 
-    // Moon Section
     `<div class="stat-section">` +
       `<div class="stat-title"><span class="dot-badge" style="background:#1f77b4;"></span>` +
       `<span>Moon: alt ${mo.alt.toFixed(1)}° (${moonUp ? "above" : "below"}), az ${mo.az.toFixed(1)}°, illum ${mo.illum.toFixed(1)}% &bull; ${moonState.phaseName}</span></div>` +
@@ -1216,7 +1325,6 @@ function showIndex(i, exactMs = null) {
       `<div class="progress-track"><div class="progress-fill" style="width:${moonState.nodalCyclePct.toFixed(1)}%;background:#1f77b4;"></div></div>` +
     `</div>` +
 
-    // Zenith Coordinates & Map Toggle
     `<div class="zenith-row">` +
       `<div class="zenith-list">` +
         `<div><strong style="color:#d96600;">Sun zenith</strong> (alt 90°): <code>${subSunStr}</code></div>` +
@@ -1268,7 +1376,6 @@ function onRecalc() {
   }
 }
 
-// Show the window containing current time for the current coordinates, evaluating exact nowMs.
 function onNow() {
   try {
     const { lat, lon } = parseCoords(document.getElementById("coords").value);
@@ -1412,6 +1519,7 @@ const COMPASS8 = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 const compassName = (deg) => COMPASS8[Math.round(mod(deg, 360) / 45) % 8];
 
 function drawShadow() {
+  syncCanvases();
   const card = document.getElementById("shadow-card");
   if (!STATE.win || !card) return;
   const { t, su } = currentMoment();
@@ -1423,23 +1531,21 @@ function drawShadow() {
   let h = parseFloat(document.getElementById("obj-h").value);
   if (!(h > 0)) h = 1;
   const alt = su.alt, altRad = alt * DEG;
-  const lowSun = alt < 0.5;                       // shadow effectively unbounded
-  const ratio = 1 / Math.tan(altRad);             // shadow length per 1 unit of object height
-  const L = lowSun ? Infinity : h * ratio;        // shadow length in metres
+  const lowSun = alt < 0.5;
+  const ratio = 1 / Math.tan(altRad);
+  const L = lowSun ? Infinity : h * ratio;
 
   const ctx = shadowCtx, W = SH_W, H = SH_H;
   const groundY = H - 22, baseX = W * 0.36, room = baseX - 10;
-  let scale = (groundY - 16) / h;                 // px per metre
+  let scale = (groundY - 16) / h;
   if (!lowSun) scale = Math.min(scale, room / L);
   const stickPx = h * scale;
   const shadowPx = lowSun ? room : L * scale;
 
   ctx.clearRect(0, 0, W, H);
-  // ground
   ctx.strokeStyle = "#8a8a8a"; ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.moveTo(0, groundY); ctx.lineTo(W, groundY); ctx.stroke();
 
-  // sun, dashed ray from sun over the top of the object to the shadow tip
   const sunR = 110;
   const sunX = baseX + sunR * Math.cos(altRad), sunY = groundY - sunR * Math.sin(altRad);
   ctx.beginPath(); ctx.arc(sunX, sunY, 9, 0, 2 * Math.PI);
@@ -1449,17 +1555,14 @@ function drawShadow() {
   ctx.beginPath(); ctx.moveTo(sunX, sunY); ctx.lineTo(baseX - shadowPx, groundY); ctx.stroke();
   ctx.restore();
 
-  // shadow on the ground (points away from the sun)
   ctx.strokeStyle = "rgba(40,40,40,0.55)"; ctx.lineWidth = 7;
   ctx.beginPath(); ctx.moveTo(baseX, groundY); ctx.lineTo(baseX - shadowPx, groundY); ctx.stroke();
 
-  // object
   ctx.strokeStyle = "#222"; ctx.lineWidth = 4;
   ctx.beginPath(); ctx.moveTo(baseX, groundY); ctx.lineTo(baseX, groundY - stickPx); ctx.stroke();
   ctx.beginPath(); ctx.arc(baseX, groundY - stickPx, 3.5, 0, 2 * Math.PI);
   ctx.fillStyle = "#222"; ctx.fill();
 
-  // labels
   ctx.font = "11px system-ui, sans-serif"; ctx.fillStyle = "#222";
   ctx.textAlign = "left"; ctx.textBaseline = "middle";
   ctx.fillText(`object ${h} m`, baseX + 8, groundY - stickPx / 2);
@@ -1477,11 +1580,24 @@ function drawShadow() {
     `For a ${h} m object: shadow ${lowSun ? "&gt; 100 m" : L.toFixed(2) + " m"}`;
 }
 
+function redrawAll() {
+  if (!STATE.win) return;
+  syncCanvases(true);
+  drawDisc();
+  drawAltitude();
+  drawShadow();
+  if (STATE.mapOpen) {
+    const cur = currentMoment();
+    drawWorldMap(moonSublunarPoint(cur.t), sunSubsolarPoint(cur.t));
+  }
+  if (pickerMap && document.getElementById("picker-card").classList.contains("open")) {
+    pickerMap.invalidateSize({ animate: false });
+  }
+}
+
 function init() {
-  discCtx = setupCanvas(document.getElementById("disc"), DISC_SIZE, DISC_SIZE);
-  altCtx = setupCanvas(document.getElementById("alt"), ALT_W, ALT_H);
+  syncCanvases(true);
   setupDiscInteraction();
-  shadowCtx = setupCanvas(document.getElementById("shadow"), SH_W, SH_H);
   document.getElementById("obj-h").addEventListener("input", drawShadow);
 
   const saved = loadSavedCoords();
@@ -1506,15 +1622,16 @@ function init() {
   document.getElementById("coords").addEventListener("keydown", (e) => { if (e.key === "Enter") onRecalc(); });
   document.getElementById("date").addEventListener("keydown", (e) => { if (e.key === "Enter") onRecalc(); });
   document.getElementById("slider").addEventListener("input", (e) => showIndex(+e.target.value));
-  window.addEventListener("resize", () => {
-    if (STATE.win) {
-      drawDisc();
-      drawAltitude();
-      if (STATE.mapOpen) {
-        const cur = currentMoment();
-        drawWorldMap(moonSublunarPoint(cur.t), sunSubsolarPoint(cur.t));
-      }
-    }
+
+  const scheduleRedraw = () => requestAnimationFrame(() => requestAnimationFrame(redrawAll));
+  window.addEventListener("resize", scheduleRedraw);
+  window.addEventListener("orientationchange", scheduleRedraw);
+  window.addEventListener("pageshow", scheduleRedraw);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", scheduleRedraw);
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") scheduleRedraw();
   });
 
   // Trigger "Now" immediately upon load
